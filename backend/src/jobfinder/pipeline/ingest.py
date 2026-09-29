@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlmodel import Session, col, select
 
-from jobfinder.models import IngestRun, IngestStatus
+from jobfinder.models import IngestRun, IngestStatus, JobListing
 from jobfinder.pipeline.location import Geocoder
 from jobfinder.pipeline.normalised import normalise_job
 from jobfinder.pipeline.store import store_jobs
@@ -23,11 +23,16 @@ def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
-def default_since(session: Session, source: str, now: datetime) -> datetime:
-    """Start of the fetch window: the last successful run (minus overlap), else a week ago."""
+def default_since(session: Session, source: str, now: datetime, search: str = "") -> datetime:
+    """Start of the fetch window: this (source, search)'s last successful run minus overlap,
+    else a week ago."""
     last = session.exec(
         select(IngestRun)
-        .where(col(IngestRun.source) == source, col(IngestRun.status) == IngestStatus.succeeded)
+        .where(
+            col(IngestRun.source) == source,
+            col(IngestRun.search) == search,
+            col(IngestRun.status) == IngestStatus.succeeded,
+        )
         .order_by(col(IngestRun.started_at).desc())
     ).first()
     if last is None:
@@ -43,6 +48,7 @@ async def run_ingest(
     *,
     geocoder: Geocoder,
     trigger: str,
+    search: str = "",
     now: Callable[[], datetime] = utcnow,
 ) -> IngestRun:
     """Run one source through the pipeline. Failures are recorded on the run, not raised.
@@ -50,13 +56,18 @@ async def run_ingest(
     Idempotent: listings are keyed on (source, source_id), so re-running updates
     rather than duplicates.
     """
-    run = IngestRun(source=source.name, trigger=trigger, started_at=now())
+    run = IngestRun(source=source.name, search=search, trigger=trigger, started_at=now())
     session.add(run)
     session.commit()
-    logger.info("ingest %s started (since %s)", source.name, since.isoformat())
+    logger.info("ingest %s/%s started (since %s)", source.name, search, since.isoformat())
 
+    known_ids = frozenset(
+        session.exec(
+            select(JobListing.source_id).where(col(JobListing.source) == source.name)
+        ).all()
+    )
     try:
-        raw_jobs = await source.fetch(query, since)
+        raw_jobs = await source.fetch(query, since, known_ids)
         normalised = [await normalise_job(raw, geocoder) for raw in raw_jobs]
         result = store_jobs(session, normalised, now())
     except Exception as exc:

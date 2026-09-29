@@ -97,7 +97,10 @@ class AdzunaSource:
         self._max_pages = max_pages
         self._page_size = page_size
 
-    async def fetch(self, query: SearchQuery, since: datetime) -> list[RawJob]:
+    async def fetch(
+        self, query: SearchQuery, since: datetime, known_ids: frozenset[str] = frozenset()
+    ) -> list[RawJob]:
+        # No per-job requests to save, so known_ids is unused: search results are complete.
         params: dict[str, str | int] = {
             **self._credentials,
             "what": query.keywords,

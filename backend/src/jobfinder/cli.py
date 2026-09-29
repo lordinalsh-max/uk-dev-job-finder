@@ -1,9 +1,11 @@
 """Command-line entry point.
 
-jobfinder ingest --source reed|adzuna|all   fetch, store, then rescore everything
-jobfinder preferences show|load FILE        view or replace scoring preferences (JSON)
-jobfinder rescore                           re-run keyword extraction and scoring
-jobfinder top [--limit N] [--all]           best matches, with why
+jobfinder ingest [--source S] [--keywords K]  run saved searches (or a one-off search), rescore
+jobfinder scheduled-run                        one scheduler cycle: backoff + notifications
+jobfinder notify [--test]                      send pending match notifications (ntfy)
+jobfinder preferences show|load FILE           view or replace preferences (JSON)
+jobfinder rescore                              re-run keyword extraction and scoring
+jobfinder top [--limit N] [--all]              best matches, with why
 """
 
 import argparse
@@ -22,12 +24,13 @@ from jobfinder.core.db import get_engine
 from jobfinder.core.logging import configure_logging
 from jobfinder.enrichment.keywords import unknown_tech
 from jobfinder.models import IngestStatus, Job, UserPreferences
+from jobfinder.notifications import Notification, build_notifier, notify_new_matches
 from jobfinder.pipeline.ingest import utcnow
 from jobfinder.pipeline.location import CachedGeocoder, PostcodesIoGeocoder
-from jobfinder.pipeline.runner import http_client, ingest_lock, ingest_sources
+from jobfinder.pipeline.runner import IngestSummary, http_client, ingest_lock, ingest_sources
+from jobfinder.scheduler import scheduled_ingest
 from jobfinder.scoring.apply import RescoreResult, rescore_jobs, update_preferences
-from jobfinder.scoring.preferences import Preferences, load_preferences
-from jobfinder.sources.base import SearchQuery
+from jobfinder.scoring.preferences import Preferences, SavedSearch, load_preferences
 from jobfinder.sources.registry import SOURCE_NAMES
 
 
@@ -38,11 +41,13 @@ def _build_parser() -> argparse.ArgumentParser:
     ingest = commands.add_parser("ingest", help="fetch jobs from sources, store and score them")
     ingest.add_argument(
         "--source",
-        required=True,
+        default="all",
         choices=[*SOURCE_NAMES, "all"],
-        help="'all' runs every source that has credentials",
+        help="default 'all': every source that has credentials",
     )
-    ingest.add_argument("--keywords", default="software developer")
+    ingest.add_argument(
+        "--keywords", help="one-off search instead of your saved searches (preferences.searches)"
+    )
     ingest.add_argument("--location", help="e.g. London")
     ingest.add_argument("--distance", type=int, help="miles from --location")
     ingest.add_argument("--min-salary", type=int)
@@ -63,6 +68,14 @@ def _build_parser() -> argparse.ArgumentParser:
     top = commands.add_parser("top", help="show the best-scoring jobs")
     top.add_argument("--limit", type=int, default=15)
     top.add_argument("--all", action="store_true", help="include jobs excluded by hard filters")
+
+    notify = commands.add_parser("notify", help="send pending match notifications now (ntfy)")
+    notify.add_argument("--test", action="store_true", help="send a test message only")
+
+    commands.add_parser(
+        "scheduled-run",
+        help="run one scheduler cycle now: saved searches, backoff and notifications",
+    )
     return parser
 
 
@@ -77,36 +90,16 @@ def _print_rescore(result: RescoreResult) -> None:
     print(f"scored {result.scored} jobs, {result.passed} pass your filters")
 
 
-async def _ingest(args: argparse.Namespace, engine: Engine) -> int:
-    query = SearchQuery(
-        keywords=args.keywords,
-        location=args.location,
-        distance_miles=args.distance,
-        min_salary=args.min_salary,
-    )
-    names = list(SOURCE_NAMES) if args.source == "all" else [args.source]
-
-    async with http_client() as client, ingest_lock:
-        with Session(engine) as session:
-            summary = await ingest_sources(
-                session,
-                client,
-                get_settings(),
-                names,
-                query,
-                trigger="cli",
-                since_days=args.since_days,
-            )
-
+def _report(summary: IngestSummary) -> int:
     succeeded: list[bool] = []
     for outcome in summary.outcomes:
         if outcome.run_id is None:
-            print(f"{outcome.source}: skipped, {outcome.error}. Add it to .env.", file=sys.stderr)
+            print(f"{outcome.source}: skipped, {outcome.error}", file=sys.stderr)
             continue
         succeeded.append(outcome.status is IngestStatus.succeeded)
         print(
-            f"{outcome.source}: {outcome.status} (run #{outcome.run_id}) - fetched "
-            f"{outcome.fetched}, new {outcome.new}, merged {outcome.merged}, "
+            f"{outcome.source}/{outcome.search}: {outcome.status} (run #{outcome.run_id}) - "
+            f"fetched {outcome.fetched}, new {outcome.new}, merged {outcome.merged}, "
             f"updated {outcome.updated}"
         )
         if outcome.status is not IngestStatus.succeeded:
@@ -117,6 +110,62 @@ async def _ingest(args: argparse.Namespace, engine: Engine) -> int:
     if not succeeded:
         return 2
     return 0 if all(succeeded) else 1
+
+
+async def _ingest(args: argparse.Namespace, engine: Engine) -> int:
+    names = list(SOURCE_NAMES) if args.source == "all" else [args.source]
+
+    async with http_client() as client, ingest_lock:
+        with Session(engine) as session:
+            searches = (
+                [
+                    SavedSearch(
+                        name="cli",
+                        keywords=args.keywords,
+                        location=args.location,
+                        distance_miles=args.distance,
+                        min_salary=args.min_salary,
+                    )
+                ]
+                if args.keywords
+                else load_preferences(session).searches
+            )
+            summary = await ingest_sources(
+                session,
+                client,
+                get_settings(),
+                names,
+                searches,
+                trigger="cli",
+                since_days=args.since_days,
+            )
+    return _report(summary)
+
+
+async def _notify(test: bool, engine: Engine) -> int:
+    settings = get_settings()
+    async with http_client() as client:
+        notifier = build_notifier(settings, client)
+        if notifier is None:
+            print("NTFY_TOPIC is not set. Add it to .env.", file=sys.stderr)
+            return 2
+        if test:
+            await notifier.send(
+                Notification(
+                    title="Job Finder test",
+                    message="Notifications are working.",
+                    click=settings.app_url,
+                    tags=["white_check_mark"],
+                )
+            )
+            print("test notification sent")
+            return 0
+        with Session(engine) as session:
+            sent = await notify_new_matches(
+                session, notifier, settings.notify_min_score, settings.app_url, utcnow()
+            )
+    print(f"notified {sent} new match{'es' if sent != 1 else ''}")
+    return 0
 
 
 def _read_preferences(path: Path) -> Preferences | None:
@@ -190,6 +239,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "ingest":
         return asyncio.run(_ingest(args, engine))
+    if args.command == "notify":
+        return asyncio.run(_notify(args.test, engine))
+    if args.command == "scheduled-run":
+        summary = asyncio.run(scheduled_ingest())
+        return 2 if summary is None else _report(summary)
     if args.command == "preferences" and args.action == "load":
         prefs = _read_preferences(args.file)
         return 2 if prefs is None else asyncio.run(_load_preferences(prefs, args.file, engine))

@@ -66,7 +66,7 @@ def test_ingest_reed_stores_normalised_jobs(
     exit_code = main(["ingest", "--source", "reed", "--since-days", "36500"])
 
     assert exit_code == 0
-    assert "reed: succeeded" in capsys.readouterr().out
+    assert "reed/default: succeeded" in capsys.readouterr().out
     with Session(get_engine()) as session:
         jobs = session.exec(select(Job)).all()
         assert {job.location_normalised for job in jobs} == {"London", "Manchester"}
@@ -88,8 +88,8 @@ def test_ingest_all_merges_across_sources_and_skips_unconfigured(
     assert main(["ingest", "--source", "all", "--since-days", "36500"]) == 0
 
     out = capsys.readouterr().out
-    assert "reed: succeeded" in out
-    assert "adzuna: succeeded" in out
+    assert "reed/default: succeeded" in out
+    assert "adzuna/default: succeeded" in out
     with Session(get_engine()) as session:
         # Adzuna's "Senior Python Developer (Hybrid)" at "Acme Fintech" is Reed's job 55001234.
         adzuna_run = session.exec(select(IngestRun).where(IngestRun.source == "adzuna")).one()

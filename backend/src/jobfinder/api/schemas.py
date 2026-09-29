@@ -112,7 +112,9 @@ class PreviewResult(BaseModel):
 
 class IngestRequest(BaseModel):
     sources: list[str] | None = Field(default=None, description="Default: every source")
-    keywords: str = "software developer"
+    keywords: str | None = Field(
+        default=None, description="One-off search. Default: your saved searches"
+    )
     location: str | None = None
     distance_miles: int | None = Field(default=None, ge=0)
     since_days: int | None = Field(default=None, ge=1)
@@ -125,6 +127,7 @@ class IngestStarted(BaseModel):
 class IngestRunOut(BaseModel):
     id: int
     source: str
+    search: str
     trigger: str
     status: IngestStatus
     started_at: datetime
@@ -139,6 +142,7 @@ class IngestRunOut(BaseModel):
 
 class IngestRuns(BaseModel):
     running: bool
+    next_scheduled_run: datetime | None = Field(description="None when the scheduler is off")
     runs: list[IngestRunOut]
 
 

@@ -1,6 +1,7 @@
 import { Link, Route, Routes } from "react-router";
 
 import { HealthStatus } from "./components/HealthStatus";
+import { IngestControl } from "./components/IngestControl";
 import { Dashboard } from "./pages/Dashboard";
 import { JobDetail } from "./pages/JobDetail";
 
@@ -23,7 +24,10 @@ export function App() {
           <Link to="/" className="text-lg font-semibold">
             Job Finder
           </Link>
-          <HealthStatus />
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            <IngestControl />
+            <HealthStatus />
+          </div>
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 py-6">

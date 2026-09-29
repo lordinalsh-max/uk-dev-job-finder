@@ -39,6 +39,23 @@ class ScoringWeights(BaseModel):
     remote: float = Field(default=15, ge=0)
 
 
+class SavedSearch(BaseModel):
+    """A query the scheduler runs against each source. `name` keys its fetch window."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=50, pattern=r"^[\w-]+$")
+    keywords: str = Field(min_length=1)
+    location: str | None = None
+    distance_miles: int | None = Field(default=None, ge=0)
+    min_salary: int | None = Field(default=None, ge=0)
+    sources: list[str] | None = Field(default=None, description="Default: every source")
+
+
+def _default_searches() -> list[SavedSearch]:
+    return [SavedSearch(name="default", keywords="software developer")]
+
+
 def _default_remote_scores() -> dict[RemotePolicy, float]:
     return {
         RemotePolicy.remote: 1.0,
@@ -50,6 +67,9 @@ def _default_remote_scores() -> dict[RemotePolicy, float]:
 
 class Preferences(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+    # What to fetch. The scheduler and "Fetch now" run each search against each source.
+    searches: list[SavedSearch] = Field(default_factory=_default_searches, min_length=1)
 
     # Location. Non-remote jobs further than every location's radius are filtered out.
     locations: list[PreferredLocation] = Field(default_factory=list)
@@ -93,6 +113,9 @@ class Preferences(BaseModel):
 
     @model_validator(mode="after")
     def _check_ranges(self) -> Self:
+        names = [search.name for search in self.searches]
+        if len(names) != len(set(names)):
+            raise ValueError("search names must be unique")
         if (
             self.seniority_min is not None
             and self.seniority_max is not None

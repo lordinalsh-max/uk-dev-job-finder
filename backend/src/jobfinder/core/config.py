@@ -7,7 +7,7 @@ for its own key and is skipped when it is missing.
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/src/jobfinder/core/config.py: parents[3] is backend/, parents[4] the repo root.
@@ -38,9 +38,17 @@ class Settings(BaseSettings):
     imap_password: SecretStr | None = None
     imap_folder: str = "JobAlerts"
 
-    ingest_interval_hours: int = 6
+    ingest_interval_hours: float = Field(default=6, gt=0)
+    enable_scheduler: bool = True
     enable_llm: bool = False
     enable_scrapers: bool = False
+
+    # Notifications via ntfy (https://ntfy.sh). The topic works like a password.
+    ntfy_topic: SecretStr | None = None
+    ntfy_server: str = "https://ntfy.sh"
+    notify_min_score: float = Field(default=70, ge=0, le=100)
+    # Where notification links point. The Vite dev server by default.
+    app_url: str = "http://localhost:5173"
 
 
 @lru_cache

@@ -11,7 +11,8 @@ from jobfinder.core.config import get_settings
 from jobfinder.core.db import get_engine
 from jobfinder.models import IngestRun
 from jobfinder.pipeline.runner import http_client, ingest_lock, ingest_sources
-from jobfinder.sources.base import SearchQuery
+from jobfinder.scheduler import next_run_time
+from jobfinder.scoring.preferences import SavedSearch, load_preferences
 from jobfinder.sources.registry import SOURCE_NAMES
 
 logger = logging.getLogger(__name__)
@@ -24,19 +25,26 @@ _tasks: set[asyncio.Task[None]] = set()
 async def _run_in_background(request: IngestRequest, names: list[str]) -> None:
     """Runs after the response. The caller has already acquired ingest_lock."""
     try:
-        query = SearchQuery(
-            keywords=request.keywords,
-            location=request.location,
-            distance_miles=request.distance_miles,
-        )
         async with http_client() as client:
             with Session(get_engine()) as session:
+                searches = (
+                    [
+                        SavedSearch(
+                            name="api",
+                            keywords=request.keywords,
+                            location=request.location,
+                            distance_miles=request.distance_miles,
+                        )
+                    ]
+                    if request.keywords
+                    else load_preferences(session).searches
+                )
                 await ingest_sources(
                     session,
                     client,
                     get_settings(),
                     names,
-                    query,
+                    searches,
                     trigger="api",
                     since_days=request.since_days,
                 )
@@ -48,7 +56,8 @@ async def _run_in_background(request: IngestRequest, names: list[str]) -> None:
 
 @router.post("/ingest/run", operation_id="runIngest", status_code=202)
 async def run_ingest(request: IngestRequest) -> IngestStarted:
-    """Start fetching in the background. Poll GET /ingest/runs for progress."""
+    """Start fetching in the background (saved searches unless `keywords` is given).
+    Poll GET /ingest/runs for progress."""
     names = request.sources or list(SOURCE_NAMES)
     unknown = sorted(set(names) - set(SOURCE_NAMES))
     if unknown:
@@ -71,5 +80,6 @@ def list_ingest_runs(
     ).all()
     return IngestRuns(
         running=ingest_lock.locked(),
+        next_scheduled_run=next_run_time(),
         runs=[IngestRunOut.model_validate(run, from_attributes=True) for run in runs],
     )

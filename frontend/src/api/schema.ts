@@ -111,7 +111,8 @@ export interface paths {
         put?: never;
         /**
          * Run Ingest
-         * @description Start fetching in the background. Poll GET /ingest/runs for progress.
+         * @description Start fetching in the background (saved searches unless `keywords` is given).
+         *     Poll GET /ingest/runs for progress.
          */
         post: operations["runIngest"];
         delete?: never;
@@ -218,9 +219,9 @@ export interface components {
             sources?: string[] | null;
             /**
              * Keywords
-             * @default software developer
+             * @description One-off search. Default: your saved searches
              */
-            keywords: string;
+            keywords?: string | null;
             /** Location */
             location?: string | null;
             /** Distance Miles */
@@ -234,6 +235,8 @@ export interface components {
             id: number;
             /** Source */
             source: string;
+            /** Search */
+            search: string;
             /** Trigger */
             trigger: string;
             status: components["schemas"]["IngestStatus"];
@@ -261,6 +264,11 @@ export interface components {
         IngestRuns: {
             /** Running */
             running: boolean;
+            /**
+             * Next Scheduled Run
+             * @description None when the scheduler is off
+             */
+            next_scheduled_run: string | null;
             /** Runs */
             runs: components["schemas"]["IngestRunOut"][];
         };
@@ -419,6 +427,8 @@ export interface components {
         };
         /** Preferences */
         Preferences: {
+            /** Searches */
+            searches?: components["schemas"]["SavedSearch"][];
             /** Locations */
             locations?: components["schemas"]["PreferredLocation"][];
             /** Accepted Remote Policies */
@@ -520,6 +530,27 @@ export interface components {
          * @enum {string}
          */
         SalaryPeriod: "annual" | "daily" | "hourly" | "unknown";
+        /**
+         * SavedSearch
+         * @description A query the scheduler runs against each source. `name` keys its fetch window.
+         */
+        SavedSearch: {
+            /** Name */
+            name: string;
+            /** Keywords */
+            keywords: string;
+            /** Location */
+            location?: string | null;
+            /** Distance Miles */
+            distance_miles?: number | null;
+            /** Min Salary */
+            min_salary?: number | null;
+            /**
+             * Sources
+             * @description Default: every source
+             */
+            sources?: string[] | null;
+        };
         /** ScoreBreakdown */
         ScoreBreakdown: {
             /** Total */

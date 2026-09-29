@@ -6,7 +6,8 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session
+from sqlalchemy.pool import StaticPool
+from sqlmodel import Session, SQLModel
 
 from jobfinder.api.deps import get_geocoder, get_session
 from jobfinder.core.db import create_db_engine
@@ -270,7 +271,9 @@ def test_ingest_run_starts_background_task(
         calls.append(args[3])
 
     monkeypatch.setattr("jobfinder.api.ingest.ingest_sources", fake_ingest_sources)
-    monkeypatch.setattr("jobfinder.api.ingest.get_engine", lambda: create_db_engine("sqlite://"))
+    engine = create_db_engine("sqlite://", poolclass=StaticPool)
+    SQLModel.metadata.create_all(engine)
+    monkeypatch.setattr("jobfinder.api.ingest.get_engine", lambda: engine)
 
     response = client.post("/ingest/run", json={"sources": ["reed"]})
 

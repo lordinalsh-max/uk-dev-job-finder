@@ -80,13 +80,16 @@ def store_jobs(session: Session, jobs: Sequence[NormalisedJob], seen_at: datetim
 
         if listing is not None:
             job = session.get_one(Job, listing.job_id)
-            listing.url = raw.url
-            listing.raw_payload = raw.payload
             listing.last_seen_at = seen_at
-            if (job.source, job.source_id) == (raw.source, raw.source_id):
-                _apply(job, nj)
-            else:
-                _fill_gaps(job, nj)
+            if not raw.partial:
+                # A partial fetch (details skipped) would overwrite a full description
+                # with a snippet, so it only marks the listing as seen.
+                listing.url = raw.url
+                listing.raw_payload = raw.payload
+                if (job.source, job.source_id) == (raw.source, raw.source_id):
+                    _apply(job, nj)
+                else:
+                    _fill_gaps(job, nj)
             job.last_seen_at = seen_at
             updated += 1
         else:

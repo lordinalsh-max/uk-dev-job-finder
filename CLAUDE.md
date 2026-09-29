@@ -24,6 +24,8 @@ Backend (run from `backend/`):
 | Preferences | `uv run jobfinder preferences show` / `uv run jobfinder preferences load preferences.json` (start from `preferences.example.json`; locations are geocoded, then all jobs rescored) |
 | Rescore | `uv run jobfinder rescore` (re-runs keyword extraction and scoring on every job) |
 | Best matches | `uv run jobfinder top [--limit 15] [--all]` (`--all` includes filtered-out jobs with reasons) |
+| Scheduled cycle now | `uv run jobfinder scheduled-run` (saved searches, backoff and notifications, exactly as the scheduler runs it) |
+| Notifications | `uv run jobfinder notify --test` (needs `NTFY_TOPIC`) / `uv run jobfinder notify` (send pending matches now) |
 | Ingest | `uv run jobfinder ingest --source reed\|adzuna\|all [--keywords ...] [--location London --distance 20] [--since-days N]` (default window: since the source's last successful run, minus 1 day) |
 
 Frontend (run from `frontend/`):
@@ -99,4 +101,9 @@ Pre-commit: `cd backend && uv run pre-commit install` (hooks: ruff, mypy, tsc, e
 - **Phase 4:** Adzuna listings show a text "Jobs by Adzuna" credit linked to adzuna.co.uk. Their terms describe a logo (116×23 or larger); swap it in if you ever publish this.
 - **Phase 4:** The default DB path is anchored to `backend/jobfinder.db`. The old relative `./jobfinder.db` meant the CLI and server used different files depending on the working directory.
 - **Phase 4:** "New since last visit" uses a `localStorage` timestamp. The company panel only links to a Companies House search until Phase 6.
+- **Phase 5:** APScheduler is pinned to 3.x (4.x is a rewrite with a different API). It runs in the API process when `ENABLE_SCHEDULER=true`, every `INGEST_INTERVAL_HOURS`, with the first run about 1 minute after startup if one is overdue. It uses coalesce and max_instances=1, and shares the in-process `ingest_lock` with "Fetch now". **Starting the API therefore fetches from the real sources.** Tests force `ENABLE_SCHEDULER=false` in `conftest.py`.
+- **Phase 5:** What to fetch lives in `Preferences.searches` (saved searches). Each (source, search) pair has its own fetch window, taken from `IngestRun.search`. The CLI or API `keywords` option runs a one-off search named "cli" or "api" instead.
+- **Phase 5:** Backoff: after k consecutive failures a source waits interval × 2^(k-1), capped at 24h, before the scheduler retries it. "Fetch now" ignores backoff. A failing source isn't hit with its remaining searches in the same cycle, and one alert goes out at exactly 3 consecutive failures.
+- **Phase 5:** Politeness: `JobSource.fetch` receives `known_ids`. Reed skips the details request for stored jobs and returns `partial=True`, which only bumps `last_seen_at`. Adzuna's limits (25/min, 250/day, 1000/week, 2500/month) fit 3 searches × 5 pages × 4 runs a day, which is about 1800 a month.
+- **Phase 5:** Notifications use ntfy: a JSON POST to the server root with the topic in the body, so URLs and errors never contain it. After each scheduled cycle, one digest covers new, passing, unnotified jobs with score ≥ `NOTIFY_MIN_SCORE`. `Job.notified_at` means each job is sent at most once; a failed send leaves jobs pending for the next cycle.
 - **Phase 2:** SQLite migrations run with `PRAGMA foreign_keys=OFF` (in `alembic/env.py`) because batch mode rebuilds tables.

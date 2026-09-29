@@ -1,3 +1,10 @@
+import os
+
+# Before any jobfinder import: never start the scheduler or reach ntfy in tests,
+# whatever the developer's .env says.
+os.environ["ENABLE_SCHEDULER"] = "false"
+os.environ["NTFY_TOPIC"] = ""
+
 import json
 from collections.abc import Iterator
 from pathlib import Path

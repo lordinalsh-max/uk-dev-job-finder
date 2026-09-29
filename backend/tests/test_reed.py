@@ -183,3 +183,19 @@ async def test_stops_at_max_results(client: httpx.AsyncClient) -> None:
 )
 def test_parse_reed_date(value: str | None, expected: datetime | None) -> None:
     assert parse_reed_date(value) == expected
+
+
+@respx.mock
+async def test_known_jobs_skip_the_details_request(client: httpx.AsyncClient) -> None:
+    respx.get(SEARCH_URL).mock(side_effect=_search_by_skip)
+    details = respx.get(f"{BASE_URL}/jobs/55001235").respond(
+        json=load_fixture("reed/job_55001235.json")
+    )
+
+    jobs = await _source(client).fetch(QUERY, SINCE, known_ids=frozenset({"55001234"}))
+
+    known, fresh = jobs
+    assert known.partial is True
+    assert known.description.startswith("Senior Python Developer needed")  # search snippet
+    assert fresh.partial is False
+    assert details.call_count == 1  # no request for 55001234

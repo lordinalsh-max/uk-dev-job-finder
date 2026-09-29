@@ -80,6 +80,8 @@ class Job(SQLModel, table=True):
     filtered_out: bool = Field(default=False, index=True)
     status: JobStatus = Field(default=JobStatus.new, index=True)
     notes: str = ""
+    # When this job went out in a notification digest. Each job is notified at most once.
+    notified_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
 
 
 class JobListing(SQLModel, table=True):
@@ -138,6 +140,8 @@ class IngestRun(SQLModel, table=True):
 
     id: int | None = Field(default=None, primary_key=True)
     source: str = Field(index=True)
+    # Saved search name. Each (source, search) pair has its own fetch window.
+    search: str = Field(default="", index=True)
     trigger: str
     status: IngestStatus = IngestStatus.running
     started_at: datetime = Field(sa_type=UTCDateTime)

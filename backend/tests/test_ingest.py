@@ -72,7 +72,9 @@ class FakeSource:
         self.name = name
         self.jobs = jobs
 
-    async def fetch(self, query: SearchQuery, since: datetime) -> list[RawJob]:
+    async def fetch(
+        self, query: SearchQuery, since: datetime, known_ids: frozenset[str] = frozenset()
+    ) -> list[RawJob]:
         if isinstance(self.jobs, Exception):
             raise self.jobs
         return self.jobs
@@ -289,3 +291,16 @@ def test_seniority_words() -> None:
     assert seniority_words("lead ai software engineer") == {"lead"}
     assert seniority_words("ai software engineer") == frozenset()
     assert seniority_words("senior lead developer") == {"senior", "lead"}
+
+
+async def test_partial_refetch_only_marks_listing_seen(session: Session) -> None:
+    await _ingest(session, "reed", [_reed()])
+    later = T0 + timedelta(hours=6)
+
+    snippet = _reed(description="Short snippet", partial=True)
+    run = await _ingest(session, "reed", [snippet], later)
+
+    assert run.updated == 1
+    (job,) = _jobs(session)
+    assert job.description.startswith("Full description")  # not overwritten
+    assert job.last_seen_at > later

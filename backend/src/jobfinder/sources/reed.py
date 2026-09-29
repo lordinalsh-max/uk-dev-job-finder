@@ -119,10 +119,17 @@ class ReedSource:
         self._page_size = page_size
         self._fetch_details = fetch_details
 
-    async def fetch(self, query: SearchQuery, since: datetime) -> list[RawJob]:
+    async def fetch(
+        self, query: SearchQuery, since: datetime, known_ids: frozenset[str] = frozenset()
+    ) -> list[RawJob]:
         results = await self._search(query, since.astimezone(UTC).date())
         jobs: list[RawJob] = []
         for result in results:
+            if str(result.job_id) in known_ids:
+                # Already stored with full details: skip the per-job request.
+                partial = self._to_raw_job(result, None)
+                jobs.append(partial.model_copy(update={"partial": True}))
+                continue
             details = await self._details(result.job_id) if self._fetch_details else None
             jobs.append(self._to_raw_job(result, details))
         return jobs

@@ -38,6 +38,9 @@ class RawJob(BaseModel):
     description: str = ""
     posted_at: datetime | None = None
     payload: dict[str, Any] = Field(default_factory=dict)
+    # True when the adapter skipped the full fetch because the job is already stored
+    # (see `known_ids`). The pipeline then only marks the listing as seen.
+    partial: bool = False
 
 
 class SourceError(Exception):
@@ -47,4 +50,9 @@ class SourceError(Exception):
 class JobSource(Protocol):
     name: str
 
-    async def fetch(self, query: SearchQuery, since: datetime) -> list[RawJob]: ...
+    async def fetch(
+        self, query: SearchQuery, since: datetime, known_ids: frozenset[str] = frozenset()
+    ) -> list[RawJob]:
+        """Jobs posted since `since`. Adapters may skip per-job requests for `known_ids`
+        (already stored) and return them with `partial=True`."""
+        ...
