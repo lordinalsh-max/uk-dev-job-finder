@@ -5,6 +5,8 @@ Rate limits aren't published; we throttle lightly and cache hits and misses fore
 """
 
 import logging
+import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Protocol
@@ -15,6 +17,7 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session
 from tenacity.wait import wait_base
 
+from jobfinder.core.geo import distance_miles
 from jobfinder.models import GeoCache
 from jobfinder.pipeline.normalise import OUTCODE, POSTCODE
 from jobfinder.sources.http import PoliteHttp
@@ -68,14 +71,44 @@ class _PlaceResult(BaseModel):
     longitude: float | None = None
 
 
-def best_place(query: str, places: list[_PlaceResult]) -> _PlaceResult | None:
-    candidates = [p for p in places if p.latitude is not None and p.longitude is not None]
+NEAR_MILES = 60
+
+
+def best_place(
+    query: str, places: list[_PlaceResult], near: Sequence[tuple[float, float]] = ()
+) -> _PlaceResult | None:
+    """Exact name match first. Then, when `near` is given, places within NEAR_MILES of one of
+    those points ('Richmond' for someone in London), then the biggest settlement."""
+    wanted = query.casefold()
+    # /places is fuzzy full-text search: "USA" returns "Usan". Accept only names containing
+    # the query as whole words ("Newcastle" -> "Newcastle upon Tyne",
+    # "Wootton Bassett" -> "Royal Wootton Bassett").
+    contains_query = re.compile(rf"(?<!\w){re.escape(wanted)}(?!\w)")
+    candidates = [
+        p
+        for p in places
+        if p.latitude is not None
+        and p.longitude is not None
+        and contains_query.search(p.name_1.casefold())
+    ]
     if not candidates:
         return None
-    wanted = query.casefold()
+
+    def far(place: _PlaceResult) -> bool:
+        assert place.latitude is not None
+        assert place.longitude is not None
+        return bool(near) and all(
+            distance_miles(place.latitude, place.longitude, lat, lon) > NEAR_MILES
+            for lat, lon in near
+        )
+
     return min(
         candidates,
-        key=lambda p: (p.name_1.casefold() != wanted, _PLACE_RANK.get(p.local_type or "", 99)),
+        key=lambda p: (
+            p.name_1.casefold() != wanted,
+            far(p),
+            _PLACE_RANK.get(p.local_type or "", 99),
+        ),
     )
 
 
@@ -84,10 +117,12 @@ class PostcodesIoGeocoder:
         self,
         client: httpx.AsyncClient,
         *,
+        near: Sequence[tuple[float, float]] = (),
         min_request_interval: float = 0.1,
         max_attempts: int = 3,
         retry_wait: wait_base | None = None,
     ) -> None:
+        self._near = tuple(near)
         self._http = PoliteHttp(
             client,
             min_interval=min_request_interval,
@@ -123,7 +158,7 @@ class PostcodesIoGeocoder:
 
         data = await self._get("/places", {"q": text, "limit": 20})
         places = [_PlaceResult.model_validate(p) for p in data or []]
-        place = best_place(text, places)
+        place = best_place(text, places, self._near)
         if place is None or place.latitude is None or place.longitude is None:
             return None
         return Place(place.name_1, place.region, place.latitude, place.longitude)

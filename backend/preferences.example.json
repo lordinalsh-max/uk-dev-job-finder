@@ -1,0 +1,21 @@
+{
+  "locations": [
+    { "name": "London", "max_commute_miles": 25 }
+  ],
+  "accepted_remote_policies": ["remote", "hybrid", "onsite", "unknown"],
+  "remote_scores": { "remote": 1.0, "hybrid": 0.8, "onsite": 0.3, "unknown": 0.5 },
+  "salary_floor": 50000,
+  "salary_target": 85000,
+  "day_rate_floor": 400,
+  "accepted_contract_types": ["permanent", "contract", "unknown"],
+  "must_have_tech": ["Python"],
+  "nice_to_have_tech": ["FastAPI", "PostgreSQL", "AWS", "TypeScript", "React", "Docker"],
+  "avoid_tech": ["PHP"],
+  "seniority_min": "mid",
+  "seniority_max": "lead",
+  "excluded_companies": [],
+  "excluded_title_keywords": ["trainee", "graduate", "apprentice"],
+  "excluded_phrases": ["DV clearance", "eDV", "SC clearance required"],
+  "recency_half_life_days": 7,
+  "weights": { "tech": 35, "salary": 25, "commute": 15, "recency": 10, "remote": 15 }
+}

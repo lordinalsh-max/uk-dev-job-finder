@@ -1,3 +1,4 @@
+import json
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -114,3 +115,52 @@ def test_uninitialised_database_exits_cleanly(
 ) -> None:
     assert main(["ingest", "--source", "reed"]) == 2
     assert "alembic upgrade head" in capsys.readouterr().err
+
+
+@respx.mock
+def test_preferences_load_geocodes_saves_and_rescores(
+    migrated: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _mock_reed()
+    _mock_postcodes()
+    assert main(["ingest", "--source", "reed", "--since-days", "36500"]) == 0
+    prefs_file = tmp_path / "prefs.json"
+    prefs_file.write_text(
+        json.dumps(
+            {
+                "locations": [{"name": "London", "max_commute_miles": 25}],
+                "must_have_tech": ["python", "cobol"],
+                "accepted_contract_types": ["permanent", "unknown"],
+            }
+        ),
+        encoding="utf-8",
+    )
+    capsys.readouterr()
+
+    assert main(["preferences", "load", str(prefs_file)]) == 0
+
+    captured = capsys.readouterr()
+    assert "never match: cobol" in captured.err
+    assert "scored 2 jobs, 1 pass your filters" in captured.out
+    assert main(["preferences", "show"]) == 0
+    shown = json.loads(capsys.readouterr().out)
+    assert shown["locations"][0]["latitude"] == pytest.approx(51.50732)
+    assert shown["must_have_tech"] == ["Python", "cobol"]
+
+    assert main(["top"]) == 0
+    top = capsys.readouterr().out
+    assert "Senior Python Developer - Acme Fintech Ltd" in top
+    assert "Contract React Developer" not in top  # contract, filtered out
+
+    assert main(["top", "--all"]) == 0
+    assert "EXCLUDED: contract contracts not accepted" in capsys.readouterr().out
+
+
+def test_preferences_load_rejects_invalid_file(
+    migrated: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bad = tmp_path / "bad.json"
+    bad.write_text('{"seniority_min": "lead", "seniority_max": "junior"}', encoding="utf-8")
+
+    assert main(["preferences", "load", str(bad)]) == 2
+    assert "seniority_min is above seniority_max" in capsys.readouterr().err

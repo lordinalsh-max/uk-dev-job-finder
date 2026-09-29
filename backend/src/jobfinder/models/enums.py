@@ -30,6 +30,22 @@ class IR35Status(StrEnum):
     unknown = "unknown"
 
 
+class Seniority(StrEnum):
+    """Ordered from least to most senior. Compare with `.rank`."""
+
+    intern = "intern"
+    junior = "junior"
+    mid = "mid"
+    senior = "senior"
+    lead = "lead"
+    principal = "principal"
+    head = "head"
+
+    @property
+    def rank(self) -> int:
+        return list(Seniority).index(self)
+
+
 class JobStatus(StrEnum):
     """Triage state of a job on the dashboard."""
 

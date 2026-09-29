@@ -7,7 +7,14 @@ from sqlmodel import Session, select
 from tenacity import wait_none
 
 from jobfinder.models import GeoCache
-from jobfinder.pipeline.location import BASE_URL, CachedGeocoder, Place, PostcodesIoGeocoder
+from jobfinder.pipeline.location import (
+    BASE_URL,
+    CachedGeocoder,
+    Place,
+    PostcodesIoGeocoder,
+    _PlaceResult,
+    best_place,
+)
 from tests.conftest import load_fixture
 
 pytestmark = pytest.mark.anyio
@@ -97,3 +104,74 @@ async def test_cache_does_not_store_service_errors(session: Session) -> None:
     assert await cached.lookup("Leeds") is None
     assert failing.calls == 2
     assert session.exec(select(GeoCache)).all() == []
+
+
+def _richmonds() -> list[_PlaceResult]:
+    return [
+        _PlaceResult(
+            name_1="Richmond",
+            local_type="Town",
+            region="Yorkshire",
+            latitude=54.40,
+            longitude=-1.74,
+        ),
+        _PlaceResult(
+            name_1="Richmond",
+            local_type="Suburban Area",
+            region="London",
+            latitude=51.46,
+            longitude=-0.30,
+        ),
+    ]
+
+
+def test_best_place_prefers_biggest_settlement_without_bias() -> None:
+    place = best_place("Richmond", _richmonds())
+    assert place is not None
+    assert place.region == "Yorkshire"
+
+
+def test_best_place_prefers_places_near_the_user() -> None:
+    place = best_place("Richmond", _richmonds(), near=[(51.50732, -0.12765)])
+    assert place is not None
+    assert place.region == "London"
+
+
+def test_best_place_rejects_fuzzy_non_matches() -> None:
+    # Real data: "Remote (USA)" was geocoded to Usan, a hamlet in Angus.
+    usan = _PlaceResult(
+        name_1="Usan", local_type="Hamlet", region="Scotland", latitude=56.7, longitude=-2.4
+    )
+    assert best_place("USA", [usan]) is None
+
+
+def test_best_place_accepts_word_prefix() -> None:
+    newcastle = _PlaceResult(
+        name_1="Newcastle upon Tyne",
+        local_type="City",
+        region="North East",
+        latitude=54.97,
+        longitude=-1.61,
+    )
+    place = best_place("Newcastle", [newcastle])
+    assert place is not None
+    assert place.name_1 == "Newcastle upon Tyne"
+
+
+def test_best_place_matches_whole_words_and_prefers_towns() -> None:
+    # Real data: "Wootton Bassett" is listed as "Royal Wootton Bassett", and "Wootton"
+    # used to resolve to the village of Wootton Rivers.
+    places = [
+        _PlaceResult(
+            name_1="Wootton Rivers", local_type="Village", latitude=51.37, longitude=-1.72
+        ),
+        _PlaceResult(
+            name_1="Royal Wootton Bassett", local_type="Town", latitude=51.54, longitude=-1.90
+        ),
+    ]
+    spa = best_place("Wootton Bassett", places)
+    town = best_place("Wootton", places)
+    assert spa is not None
+    assert town is not None
+    assert spa.name_1 == "Royal Wootton Bassett"
+    assert town.name_1 == "Royal Wootton Bassett"

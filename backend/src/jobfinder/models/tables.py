@@ -76,6 +76,8 @@ class Job(SQLModel, table=True):
     dedupe_hash: str | None = Field(default=None, index=True)
     score: float | None = Field(default=None, index=True)
     score_breakdown: dict[str, Any] | None = Field(default=None, sa_type=JSON)
+    # True when a hard filter excludes the job. Kept (not deleted) so the UI can explain why.
+    filtered_out: bool = Field(default=False, index=True)
     status: JobStatus = Field(default=JobStatus.new, index=True)
 
 
@@ -105,6 +107,18 @@ class GeoCache(SQLModel, table=True):
     latitude: float | None = None
     longitude: float | None = None
     fetched_at: datetime = Field(sa_type=UTCDateTime)
+
+
+class UserPreferences(SQLModel, table=True):
+    """Single row (id=1) holding `scoring.preferences.Preferences` as JSON.
+
+    JSON rather than columns: the Pydantic model is the schema, and adding a preference
+    with a default needs no migration.
+    """
+
+    id: int = Field(default=1, primary_key=True)
+    data: dict[str, Any] = Field(default_factory=dict, sa_type=JSON)
+    updated_at: datetime = Field(sa_type=UTCDateTime)
 
 
 class Application(SQLModel, table=True):

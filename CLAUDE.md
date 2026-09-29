@@ -21,6 +21,9 @@ Backend (run from `backend/`):
 | Types | `uv run mypy` (strict) |
 | Migrate DB | `uv run alembic upgrade head` |
 | New migration | `uv run alembic revision --autogenerate -m "..."` (then review it; `test_migrations` fails if models and migrations drift) |
+| Preferences | `uv run jobfinder preferences show` / `uv run jobfinder preferences load preferences.json` (start from `preferences.example.json`; locations are geocoded, then all jobs rescored) |
+| Rescore | `uv run jobfinder rescore` (re-runs keyword extraction and scoring on every job) |
+| Best matches | `uv run jobfinder top [--limit 15] [--all]` (`--all` includes filtered-out jobs with reasons) |
 | Ingest | `uv run jobfinder ingest --source reed\|adzuna\|all [--keywords ...] [--location London --distance 20] [--since-days N]` (default window: since the source's last successful run, minus 1 day) |
 
 Frontend (run from `frontend/`):
@@ -52,6 +55,9 @@ Pre-commit: `cd backend && uv run pre-commit install` (hooks: ruff, mypy, tsc, e
 - A `Job` is one real role. Each board's posting is a `JobListing`, and the first one seen is primary. Primary listings overwrite source fields; secondary ones only fill gaps. User state (`status`) and `score` are never overwritten.
 - External HTTP goes through `sources/http.PoliteHttp` (throttle plus retries). Adapters whose credentials sit in the URL (Adzuna) must re-raise as `SourceError` with no URL. httpx request logging is silenced in `core/logging.py` for the same reason.
 - Tests run on Windows, so keep test code ASCII-only or build special characters with `chr()`.
+- Scoring (`scoring/score.py`) is pure: `score_job(JobFeatures, Preferences, now)`. Hard filters return human-readable reasons, and each factor returns a 0-1 score plus a detail string. A factor the user hasn't configured returns None and drops out of the weighted average. A configured factor with missing job data scores neutral. Hard filters only act on known facts.
+- `scoring/apply.rescore_jobs` re-runs keyword extraction (`enrichment/keywords.py`) and scoring on every job. It runs after every ingest and every preferences load. Filtered jobs keep their score with `filtered_out=True`.
+- Preferences are a Pydantic model (`scoring/preferences.py`) stored as JSON in the single `userpreferences` row. New fields need a default, not a migration.
 - Keep `pipeline/` and `scoring/` as small, typed, pure functions.
 - Say why before adding a dependency the plan doesn't list.
 - Job sources must use official APIs or alert emails. Scrapers stay behind `ENABLE_SCRAPERS=false`.
@@ -72,4 +78,10 @@ Pre-commit: `cd backend && uv run pre-commit install` (hooks: ruff, mypy, tsc, e
 - **Phase 2:** Adzuna's `salary_is_predicted` estimates are dropped (they stay in the payload). **Its terms require a "Jobs by Adzuna" attribution wherever its listings are shown. Add it in Phase 4.** Limits: 25/min, 250/day, 1000/week, 2500/month. The adapter throttles to 2.5 s and 5 pages a run.
 - **Phase 2:** Dedupe was tuned on a real Reed run. Agencies post many distinct roles under one generic title, so a job never absorbs two listings from the same source. Fuzzy matches (token-sort ratio of 95 or more) also need the same seniority words and overlapping salaries.
 - **Phase 2:** Geocoding uses postcodes.io (`/postcodes`, `/outcodes`, `/places`) and caches hits and misses forever in `geocache`. Ambiguous names pick an exact match, then the biggest settlement, so "Richmond" resolves to North Yorkshire. Biasing towards the preferred locations is a Phase 3 follow-up. Counties ("Oxfordshire") don't resolve.
+- **Phase 3:** Preferences live in the DB (one JSON row), not YAML, so Phase 4's form can edit them. Scoring weights live in the preferences too, so they're tunable.
+- **Phase 3:** Keyword extraction for tech, seniority and IR35 was pulled forward from Phase 6 because scoring needs tech and seniority. The LLM extractor stays in Phase 6.
+- **Phase 3:** Default weights are tech 35, salary 25, commute 15, recency 10 (7-day half-life) and remote 15. Tech combines must-have (0.7) and nice-to-have (0.3), minus 0.25 per avoided tech. Salary scales linearly from floor to target (default target is 1.5 × floor). Hybrid commutes count half. Day-rate jobs are checked against `day_rate_floor` when it is set.
+- **Phase 3:** A preferred location can be limited to some work patterns (`remote_policies`). For example, a few nearby towns for any pattern, and London for hybrid or unknown only. A job that no location accepts is filtered with "no preferred location takes X roles".
+- **Phase 3:** `/places` matches need the query as whole words anywhere in the name, because "Wootton Bassett" is listed as "Royal Wootton Bassett". The biggest settlement wins, so "Wootton" beats the village of Wootton Rivers.
+- **Phase 3:** Ambiguous place names prefer places within 60 miles of a preferred location. postcodes.io `/places` is fuzzy full-text search ("USA" once matched "Usan"), so results are filtered to whole-word matches.
 - **Phase 2:** SQLite migrations run with `PRAGMA foreign_keys=OFF` (in `alembic/env.py`) because batch mode rebuilds tables.
