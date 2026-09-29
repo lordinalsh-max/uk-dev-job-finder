@@ -1,0 +1,6 @@
+@import "tailwindcss";
+
+/* Dark mode follows the OS setting via Tailwind's default `dark:` variant. */
+:root {
+  color-scheme: light dark;
+}
