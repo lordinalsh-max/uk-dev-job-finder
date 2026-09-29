@@ -159,6 +159,42 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** CompanyOut */
+        CompanyOut: {
+            /** Name */
+            name: string;
+            /**
+             * Lookup Status
+             * @description pending | matched | not_found | error
+             */
+            lookup_status: string;
+            /** Registered Name */
+            registered_name: string | null;
+            /** Companies House Number */
+            companies_house_number: string | null;
+            /** Companies House Url */
+            companies_house_url: string | null;
+            /** Company Status */
+            company_status: string | null;
+            /** Company Type */
+            company_type: string | null;
+            /** Incorporated On */
+            incorporated_on: string | null;
+            /** Age Years */
+            age_years: number | null;
+            /** Sic Codes */
+            sic_codes: components["schemas"]["SicCode"][];
+            /** Registered Address */
+            registered_address: string | null;
+            /** Active Officers */
+            active_officers: number | null;
+            /** Is Recruiter */
+            is_recruiter: boolean;
+            /** Industry */
+            industry: string | null;
+            /** Summary */
+            summary: string | null;
+        };
         /**
          * ContractType
          * @enum {string}
@@ -319,6 +355,14 @@ export interface components {
              * @description Every source listing this job, primary first
              */
             sources: string[];
+            /**
+             * Is Agency
+             * @description Posted by a recruitment agency, not the employer
+             */
+            is_agency: boolean;
+            company: components["schemas"]["CompanyOut"] | null;
+            /** @description LLM-extracted facts, when enabled */
+            extraction: components["schemas"]["JobExtraction"] | null;
             /** Description */
             description: string;
             /**
@@ -339,6 +383,48 @@ export interface components {
             score_breakdown: components["schemas"]["ScoreBreakdown"] | null;
             /** Listings */
             listings: components["schemas"]["Listing"][];
+        };
+        /** JobExtraction */
+        JobExtraction: {
+            /**
+             * Tech Stack
+             * @description Specific technologies the role uses or requires
+             */
+            tech_stack: string[];
+            /**
+             * Seniority
+             * @enum {string}
+             */
+            seniority: "intern" | "junior" | "mid" | "senior" | "lead" | "principal" | "head" | "unknown";
+            /**
+             * Ir35
+             * @enum {string}
+             */
+            ir35: "inside" | "outside" | "unknown";
+            /**
+             * Visa Sponsorship
+             * @enum {string}
+             */
+            visa_sponsorship: "offered" | "not_offered" | "unknown";
+            /** Years Experience Min */
+            years_experience_min: number | null;
+            /**
+             * Remote Policy
+             * @enum {string}
+             */
+            remote_policy: "remote" | "hybrid" | "onsite" | "unknown";
+            /** Office Days Per Week */
+            office_days_per_week: number | null;
+            /**
+             * Key Requirements
+             * @description Up to 8 concrete must-haves, short
+             */
+            key_requirements: string[];
+            /**
+             * Summary
+             * @description One sentence on what the role actually does
+             */
+            summary: string;
         };
         /** JobPage */
         JobPage: {
@@ -394,6 +480,11 @@ export interface components {
              * @description Every source listing this job, primary first
              */
             sources: string[];
+            /**
+             * Is Agency
+             * @description Posted by a recruitment agency, not the employer
+             */
+            is_agency: boolean;
         };
         /** JobUpdate */
         JobUpdate: {
@@ -601,12 +692,23 @@ export interface components {
          * @enum {string}
          */
         Seniority: "intern" | "junior" | "mid" | "senior" | "lead" | "principal" | "head";
+        /** SicCode */
+        SicCode: {
+            /** Code */
+            code: string;
+            /** Description */
+            description: string | null;
+        };
         /** Stats */
         Stats: {
             /** Total Jobs */
             total_jobs: number;
             /** Passing Jobs */
             passing_jobs: number;
+            /** Llm Spent This Month Usd */
+            llm_spent_this_month_usd: number;
+            /** Llm Monthly Budget Usd */
+            llm_monthly_budget_usd: number;
             /** New Per Day */
             new_per_day: components["schemas"]["DayCount"][];
             /** Per Source */

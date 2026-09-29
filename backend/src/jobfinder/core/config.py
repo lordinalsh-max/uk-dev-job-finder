@@ -40,8 +40,14 @@ class Settings(BaseSettings):
 
     ingest_interval_hours: float = Field(default=6, gt=0)
     enable_scheduler: bool = True
-    enable_llm: bool = False
     enable_scrapers: bool = False
+
+    # Optional LLM enrichment (Anthropic API). Off unless enabled and a key is set.
+    enable_llm: bool = False
+    # Cheapest Claude model ($1 / $5 per million tokens in/out), roughly $0.004 per job.
+    llm_model: str = "claude-haiku-4-5"
+    llm_monthly_budget_usd: float = Field(default=2.0, ge=0)
+    llm_max_calls_per_run: int = Field(default=40, ge=0)
 
     # Notifications via ntfy (https://ntfy.sh). The topic works like a password.
     ntfy_topic: SecretStr | None = None

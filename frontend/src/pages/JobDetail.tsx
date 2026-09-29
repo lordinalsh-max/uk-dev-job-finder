@@ -3,6 +3,8 @@ import { Link, useParams } from "react-router";
 
 import type { JobDetail as Job } from "../api/types";
 import { AdzunaAttribution } from "../components/AdzunaAttribution";
+import { AtAGlance } from "../components/AtAGlance";
+import { CompanyPanel } from "../components/CompanyPanel";
 import { HighlightedDescription } from "../components/HighlightedDescription";
 import { JobTags } from "../components/JobTags";
 import { NotesEditor } from "../components/NotesEditor";
@@ -53,26 +55,6 @@ function Postings({ job }: { job: Job }) {
   );
 }
 
-function CompanyPanel({ job }: { job: Job }) {
-  const search = encodeURIComponent(job.company_name);
-  return (
-    <div className="space-y-2 text-sm">
-      <p className="font-medium">{job.company_name}</p>
-      <p className="text-slate-600 dark:text-slate-400">
-        Company details (Companies House facts, website, summary) arrive in Phase 6.
-      </p>
-      <a
-        href={`https://find-and-update.company-information.service.gov.uk/search/companies?q=${search}`}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="text-sky-700 hover:underline dark:text-sky-400"
-      >
-        Search Companies House ↗
-      </a>
-    </div>
-  );
-}
-
 export function JobDetail() {
   const id = Number(useParams().id);
   const { data: job, isPending, isError, error } = useJob(id);
@@ -114,6 +96,11 @@ export function JobDetail() {
 
       <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
         <div className="space-y-4">
+          {job.extraction && (
+            <Panel title="At a glance">
+              <AtAGlance extraction={job.extraction} />
+            </Panel>
+          )}
           <Panel title="Description">
             {job.description ? (
               <HighlightedDescription
@@ -139,7 +126,7 @@ export function JobDetail() {
             <Postings job={job} />
           </Panel>
           <Panel title="Company">
-            <CompanyPanel job={job} />
+            <CompanyPanel company={job.company} fallbackName={job.company_name} />
           </Panel>
           <Panel title="Your notes">
             <NotesEditor key={job.id} jobId={job.id} notes={job.notes} />

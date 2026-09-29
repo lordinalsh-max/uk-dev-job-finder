@@ -11,6 +11,7 @@ from sqlmodel import Session, col, select
 
 from jobfinder import __version__
 from jobfinder.core.config import Settings
+from jobfinder.enrichment.run import EnrichSummary, enrich_all
 from jobfinder.models import IngestRun, IngestStatus
 from jobfinder.pipeline.ingest import default_since, run_ingest, utcnow
 from jobfinder.pipeline.location import CachedGeocoder, PostcodesIoGeocoder
@@ -45,6 +46,7 @@ class SourceOutcome:
 class IngestSummary:
     outcomes: list[SourceOutcome]
     rescore: RescoreResult | None
+    enrichment: EnrichSummary | None = None
 
     @property
     def ran(self) -> bool:
@@ -171,6 +173,10 @@ async def ingest_sources(
                 break  # the source is struggling: don't hit it with the remaining searches
 
     summary = IngestSummary(outcomes=outcomes, rescore=None)
-    if summary.ran:
-        summary = IngestSummary(outcomes, rescore_jobs(session, prefs, now()))
-    return summary
+    if not summary.ran:
+        return summary
+    # Score first (enrichment targets jobs that pass the filters), enrich, then rescore
+    # so LLM-extracted fields count.
+    rescore_jobs(session, prefs, now())
+    enrichment = await enrich_all(session, client, settings, now())
+    return IngestSummary(outcomes, rescore_jobs(session, prefs, now()), enrichment)

@@ -12,5 +12,7 @@ export type ScoreBreakdown = Schemas["ScoreBreakdown"];
 export type Listing = Schemas["Listing"];
 export type TechSpan = Schemas["TechSpan"];
 export type Preferences = Schemas["Preferences"];
+export type Company = Schemas["CompanyOut"];
+export type JobExtraction = Schemas["JobExtraction"];
 
 export type JobFilters = NonNullable<operations["listJobs"]["parameters"]["query"]>;

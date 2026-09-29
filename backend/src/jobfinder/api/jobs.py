@@ -1,5 +1,6 @@
 from collections import defaultdict
 from collections.abc import Sequence
+from datetime import date
 from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, Query
@@ -8,6 +9,7 @@ from sqlmodel import col, select
 
 from jobfinder.api.deps import SessionDep
 from jobfinder.api.schemas import (
+    CompanyOut,
     JobDetail,
     JobPage,
     JobSort,
@@ -16,10 +18,14 @@ from jobfinder.api.schemas import (
     Listing,
     Salary,
     ScoreBreakdown,
+    SicCode,
     TechSpan,
 )
+from jobfinder.enrichment.companies_house import SIC_DESCRIPTIONS
 from jobfinder.enrichment.keywords import tech_spans
-from jobfinder.models import Job, JobListing, JobStatus, RemotePolicy, Seniority
+from jobfinder.enrichment.schemas import JobExtraction
+from jobfinder.models import Company, Job, JobListing, JobStatus, RemotePolicy, Seniority
+from jobfinder.pipeline.ingest import utcnow
 
 router = APIRouter(tags=["jobs"])
 
@@ -35,9 +41,47 @@ def _salary(job: Job) -> Salary:
     )
 
 
-def _summary_fields(job: Job, sources: list[str]) -> dict[str, Any]:
+def _company_out(company: Company, today: date) -> CompanyOut:
+    number = company.companies_house_number
+    incorporated = company.incorporated_on
+    return CompanyOut(
+        name=company.name,
+        lookup_status=company.lookup_status,
+        registered_name=company.registered_name,
+        companies_house_number=number,
+        companies_house_url=(
+            f"https://find-and-update.company-information.service.gov.uk/company/{number}"
+            if number
+            else None
+        ),
+        company_status=company.company_status,
+        company_type=company.company_type,
+        incorporated_on=incorporated,
+        age_years=(today - incorporated).days // 365 if incorporated else None,
+        sic_codes=[SicCode(code=c, description=SIC_DESCRIPTIONS.get(c)) for c in company.sic_codes],
+        registered_address=company.registered_address,
+        active_officers=company.active_officers,
+        is_recruiter=company.is_recruiter,
+        industry=company.industry,
+        summary=company.summary,
+    )
+
+
+def _agencies(session: SessionDep, jobs: Sequence[Job]) -> set[int]:
+    """IDs of the given jobs' companies that are recruitment agencies."""
+    ids = {job.company_id for job in jobs if job.company_id is not None}
+    if not ids:
+        return set()
+    rows = session.exec(
+        select(Company.id).where(col(Company.id).in_(ids), col(Company.is_recruiter))
+    ).all()
+    return {row for row in rows if row is not None}
+
+
+def _summary_fields(job: Job, sources: list[str], is_agency: bool) -> dict[str, Any]:
     assert job.id is not None
     return {
+        "is_agency": is_agency,
         "id": job.id,
         "title": job.title,
         "company_name": job.company_name,
@@ -71,8 +115,15 @@ def _listings(session: SessionDep, job_ids: Sequence[int]) -> dict[int, list[Job
 def _detail(session: SessionDep, job: Job) -> JobDetail:
     assert job.id is not None
     listings = _listings(session, [job.id])[job.id]
+    company = session.get(Company, job.company_id) if job.company_id else None
     return JobDetail(
-        **_summary_fields(job, [listing.source for listing in listings]),
+        **_summary_fields(
+            job, [listing.source for listing in listings], bool(company and company.is_recruiter)
+        ),
+        company=_company_out(company, utcnow().date()) if company else None,
+        extraction=(
+            JobExtraction.model_validate(job.llm_extraction) if job.llm_extraction else None
+        ),
         description=job.description,
         tech_spans=[
             TechSpan(tech=tech, start=start, end=end)
@@ -154,8 +205,13 @@ def list_jobs(
         .limit(limit)
     ).all()
     listings = _listings(session, [job.id for job in jobs if job.id is not None])
+    agencies = _agencies(session, jobs)
     items = [
-        JobSummary(**_summary_fields(job, [li.source for li in listings[job.id or 0]]))
+        JobSummary(
+            **_summary_fields(
+                job, [li.source for li in listings[job.id or 0]], job.company_id in agencies
+            )
+        )
         for job in jobs
     ]
     return JobPage(items=items, total=total, limit=limit, offset=offset)

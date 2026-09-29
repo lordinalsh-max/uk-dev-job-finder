@@ -22,6 +22,7 @@ export function JobTags({ job, maxTech = 8 }: { job: JobSummary; maxTech?: numbe
   return (
     <div className="flex flex-wrap gap-1.5">
       <Tag tone={salary ? "info" : "neutral"}>{salary ?? "Salary not stated"}</Tag>
+      {job.is_agency && <Tag tone="bad">Agency</Tag>}
       {job.location && <Tag>{job.location}</Tag>}
       {remote && <Tag tone={job.remote_policy === "remote" ? "good" : "neutral"}>{remote}</Tag>}
       {job.contract_type !== "unknown" && <Tag>{capitalise(job.contract_type)}</Tag>}

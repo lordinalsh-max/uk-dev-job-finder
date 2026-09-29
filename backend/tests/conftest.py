@@ -4,6 +4,9 @@ import os
 # whatever the developer's .env says.
 os.environ["ENABLE_SCHEDULER"] = "false"
 os.environ["NTFY_TOPIC"] = ""
+os.environ["ENABLE_LLM"] = "false"
+os.environ["ANTHROPIC_API_KEY"] = ""
+os.environ["COMPANIES_HOUSE_API_KEY"] = ""
 
 import json
 from collections.abc import Iterator

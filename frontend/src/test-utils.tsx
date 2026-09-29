@@ -87,6 +87,7 @@ export function makeJob(overrides: Partial<JobSummary> = {}): JobSummary {
     first_seen_at: new Date().toISOString(),
     url: "https://reed.example/1",
     sources: ["reed", "adzuna"],
+    is_agency: false,
     ...overrides,
   };
 }
@@ -95,6 +96,8 @@ export function makeJobDetail(overrides: Partial<JobDetail> = {}): JobDetail {
   const description = "Python and AWS. Some PHP.";
   return {
     ...makeJob(),
+    company: null,
+    extraction: null,
     description,
     tech_spans: [
       { tech: "Python", start: 0, end: 6 },

@@ -23,6 +23,7 @@ from jobfinder.core.config import get_settings
 from jobfinder.core.db import get_engine
 from jobfinder.core.logging import configure_logging
 from jobfinder.enrichment.keywords import unknown_tech
+from jobfinder.enrichment.run import EnrichSummary, enrich_all
 from jobfinder.models import IngestStatus, Job, UserPreferences
 from jobfinder.notifications import Notification, build_notifier, notify_new_matches
 from jobfinder.pipeline.ingest import utcnow
@@ -64,6 +65,10 @@ def _build_parser() -> argparse.ArgumentParser:
     load.add_argument("file", type=Path)
 
     commands.add_parser("rescore", help="re-run keyword extraction and scoring on all jobs")
+    commands.add_parser(
+        "enrich",
+        help="Companies House lookups and LLM extraction for stored jobs (whatever is configured)",
+    )
 
     top = commands.add_parser("top", help="show the best-scoring jobs")
     top.add_argument("--limit", type=int, default=15)
@@ -90,6 +95,28 @@ def _print_rescore(result: RescoreResult) -> None:
     print(f"scored {result.scored} jobs, {result.passed} pass your filters")
 
 
+def _print_enrichment(summary: EnrichSummary) -> None:
+    print(
+        f"enrichment: {summary.companies_created} new companies, "
+        f"{summary.companies_looked_up} looked up on Companies House, "
+        f"{summary.jobs_extracted} jobs and {summary.companies_summarised} companies via LLM "
+        f"({summary.llm_calls} calls, ${summary.llm_spent_this_month_usd:.2f} spent this month)"
+    )
+    for note in summary.notes:
+        print(f"  {note}")
+
+
+async def _enrich(engine: Engine) -> int:
+    async with http_client() as client:
+        with Session(engine) as session:
+            prefs = load_preferences(session)
+            rescore_jobs(session, prefs, utcnow())
+            summary = await enrich_all(session, client, get_settings(), utcnow())
+            _print_enrichment(summary)
+            _print_rescore(rescore_jobs(session, prefs, utcnow()))
+    return 0
+
+
 def _report(summary: IngestSummary) -> int:
     succeeded: list[bool] = []
     for outcome in summary.outcomes:
@@ -104,6 +131,8 @@ def _report(summary: IngestSummary) -> int:
         )
         if outcome.status is not IngestStatus.succeeded:
             print(f"  error: {outcome.error}", file=sys.stderr)
+    if summary.enrichment is not None:
+        _print_enrichment(summary.enrichment)
     if summary.rescore is not None:
         _print_rescore(summary.rescore)
 
@@ -239,6 +268,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "ingest":
         return asyncio.run(_ingest(args, engine))
+    if args.command == "enrich":
+        return asyncio.run(_enrich(engine))
     if args.command == "notify":
         return asyncio.run(_notify(args.test, engine))
     if args.command == "scheduled-run":

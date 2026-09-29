@@ -6,8 +6,14 @@ from datetime import datetime
 
 from sqlmodel import Session, select
 
-from jobfinder.enrichment.keywords import detect_ir35, detect_seniority, detect_tech
-from jobfinder.models import Job
+from jobfinder.enrichment.keywords import (
+    canonical_tech,
+    detect_ir35,
+    detect_seniority,
+    detect_tech,
+)
+from jobfinder.enrichment.schemas import JobExtraction
+from jobfinder.models import IR35Status, Job, RemotePolicy, Seniority
 from jobfinder.pipeline.location import Geocoder
 from jobfinder.scoring.preferences import Preferences, geocode_locations, save_preferences
 from jobfinder.scoring.score import JobFeatures, score_job
@@ -20,12 +26,33 @@ class RescoreResult:
 
 
 def enrich_keywords(job: Job) -> None:
-    """Re-derive keyword fields from stored text. Cheap, so dictionary changes apply to old jobs."""
+    """Re-derive keyword fields from stored text, then fill gaps from the LLM extraction.
+
+    Cheap, so dictionary changes apply to old jobs. Keyword matches win where both have an
+    answer: they're deterministic, and the title is the most reliable signal for seniority.
+    """
     text = f"{job.title}\n{job.description}"
-    job.tech_stack = detect_tech(text)
+    tech = detect_tech(text)
     seniority = detect_seniority(job.title)
+    ir35 = detect_ir35(text)
+
+    llm = JobExtraction.model_validate(job.llm_extraction) if job.llm_extraction else None
+    if llm is not None:
+        # Only tech the dictionary knows, so names stay canonical for matching.
+        for name in llm.tech_stack:
+            canonical = canonical_tech(name)
+            if canonical and canonical not in tech:
+                tech.append(canonical)
+        if seniority is None and llm.seniority != "unknown":
+            seniority = Seniority(llm.seniority)
+        if ir35 is IR35Status.unknown:
+            ir35 = IR35Status(llm.ir35)
+        if job.remote_policy is RemotePolicy.unknown and llm.remote_policy != "unknown":
+            job.remote_policy = RemotePolicy(llm.remote_policy)
+
+    job.tech_stack = tech
     job.seniority = seniority.value if seniority else None
-    job.ir35 = detect_ir35(text)
+    job.ir35 = ir35
 
 
 def preview(jobs: Iterable[Job], prefs: Preferences, now: datetime) -> RescoreResult:

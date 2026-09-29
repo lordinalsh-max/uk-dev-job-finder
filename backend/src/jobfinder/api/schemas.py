@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from jobfinder.enrichment.schemas import JobExtraction
 from jobfinder.models import (
     ContractType,
     IngestStatus,
@@ -43,6 +44,7 @@ class JobSummary(BaseModel):
     first_seen_at: datetime
     url: str
     sources: list[str] = Field(description="Every source listing this job, primary first")
+    is_agency: bool = Field(description="Posted by a recruitment agency, not the employer")
 
 
 class JobPage(BaseModel):
@@ -79,7 +81,32 @@ class TechSpan(BaseModel):
     end: int
 
 
+class SicCode(BaseModel):
+    code: str
+    description: str | None
+
+
+class CompanyOut(BaseModel):
+    name: str
+    lookup_status: str = Field(description="pending | matched | not_found | error")
+    registered_name: str | None
+    companies_house_number: str | None
+    companies_house_url: str | None
+    company_status: str | None
+    company_type: str | None
+    incorporated_on: date | None
+    age_years: int | None
+    sic_codes: list[SicCode]
+    registered_address: str | None
+    active_officers: int | None
+    is_recruiter: bool
+    industry: str | None
+    summary: str | None
+
+
 class JobDetail(JobSummary):
+    company: CompanyOut | None
+    extraction: JobExtraction | None = Field(description="LLM-extracted facts, when enabled")
     description: str
     tech_spans: list[TechSpan] = Field(
         description="Tech mentions in `description`, for highlighting"
@@ -159,6 +186,8 @@ class NamedCount(BaseModel):
 class Stats(BaseModel):
     total_jobs: int
     passing_jobs: int
+    llm_spent_this_month_usd: float
+    llm_monthly_budget_usd: float
     new_per_day: list[DayCount]
     per_source: list[NamedCount]
     status_counts: list[NamedCount]

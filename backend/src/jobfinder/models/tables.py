@@ -17,9 +17,24 @@ from jobfinder.models.types import UTCDateTime
 
 
 class Company(SQLModel, table=True):
+    """An employer (or agency) as named in job ads, enriched from Companies House.
+
+    Keyed by `key` (normalised name, see pipeline.normalise.company_key), so "Acme Ltd"
+    and "ACME LIMITED" share one row. `name` is the name as first seen.
+    """
+
     id: int | None = Field(default=None, primary_key=True)
     name: str = Field(unique=True, index=True)
+    key: str = Field(default="", index=True)
+    lookup_status: str = "pending"  # pending | matched | not_found | error
+    looked_up_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
+
     companies_house_number: str | None = Field(default=None, index=True)
+    registered_name: str | None = None
+    company_status: str | None = None  # active, dissolved, liquidation, ...
+    company_type: str | None = None  # ltd, plc, llp, ...
+    active_officers: int | None = None
+    is_recruiter: bool = False
     website: str | None = None
     size: str | None = None
     industry: str | None = None
@@ -27,6 +42,7 @@ class Company(SQLModel, table=True):
     incorporated_on: date | None = None
     registered_address: str | None = None
     summary: str | None = None
+    summarised_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
     notes: str = ""
     updated_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
 
@@ -83,6 +99,11 @@ class Job(SQLModel, table=True):
     # When this job went out in a notification digest. Each job is notified at most once.
     notified_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
 
+    # LLM extraction (enrichment.extract.JobExtraction as JSON), plus a hash of the text it
+    # was extracted from, so a changed description is re-extracted.
+    llm_extraction: dict[str, Any] | None = Field(default=None, sa_type=JSON)
+    llm_input_hash: str | None = None
+
 
 class JobListing(SQLModel, table=True):
     """One source's posting of a Job. Duplicates across boards share a job_id."""
@@ -110,6 +131,30 @@ class GeoCache(SQLModel, table=True):
     latitude: float | None = None
     longitude: float | None = None
     fetched_at: datetime = Field(sa_type=UTCDateTime)
+
+
+class LlmCall(SQLModel, table=True):
+    """Every LLM request, for spend tracking against the monthly budget."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    purpose: str = Field(index=True)
+    model: str
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+    cost_usd: float = 0.0
+    outcome: str = "ok"  # ok | refused | error
+    created_at: datetime = Field(sa_type=UTCDateTime, index=True)
+
+
+class LlmCache(SQLModel, table=True):
+    """LLM results keyed by a hash of (purpose, prompt version, model, input)."""
+
+    key: str = Field(primary_key=True)
+    purpose: str
+    response: dict[str, Any] = Field(sa_type=JSON)
+    created_at: datetime = Field(sa_type=UTCDateTime)
 
 
 class UserPreferences(SQLModel, table=True):

@@ -17,6 +17,8 @@ from jobfinder.models.tables import (
     IngestRun,
     Job,
     JobListing,
+    LlmCache,
+    LlmCall,
     UserPreferences,
 )
 
@@ -32,6 +34,8 @@ __all__ = [
     "Job",
     "JobListing",
     "JobStatus",
+    "LlmCache",
+    "LlmCall",
     "RemotePolicy",
     "SalaryPeriod",
     "Seniority",
