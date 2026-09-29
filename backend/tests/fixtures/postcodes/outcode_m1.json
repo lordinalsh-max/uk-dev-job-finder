@@ -1,0 +1,4 @@
+{
+  "status": 200,
+  "result": {"outcode": "M1", "longitude": -2.23328, "latitude": 53.47761, "admin_district": ["Manchester"], "admin_county": [], "country": ["England"]}
+}

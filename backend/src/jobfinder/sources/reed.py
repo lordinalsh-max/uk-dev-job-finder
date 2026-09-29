@@ -12,21 +12,18 @@ The docs list fields but not JSON names or date formats. Field names and the dd/
 date format come from observed responses. Check them against a real response once a key is set.
 """
 
-import asyncio
 import logging
-import time
-from collections.abc import Mapping
 from datetime import UTC, date, datetime
 from typing import Any
 
 import httpx
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
-from tenacity import AsyncRetrying, retry_if_exception, stop_after_attempt, wait_exponential
 from tenacity.wait import wait_base
 
 from jobfinder.models.enums import ContractType, SalaryPeriod
 from jobfinder.sources.base import RawJob, SearchQuery
+from jobfinder.sources.http import PoliteHttp
 
 logger = logging.getLogger(__name__)
 
@@ -94,13 +91,6 @@ def parse_reed_date(value: str | None) -> datetime | None:
         return None
 
 
-def _is_retryable(exc: BaseException) -> bool:
-    if isinstance(exc, httpx.HTTPStatusError):
-        status = exc.response.status_code
-        return status == 429 or status >= 500
-    return isinstance(exc, httpx.TransportError)
-
-
 class ReedSource:
     name = "reed"
 
@@ -119,14 +109,15 @@ class ReedSource:
         if not 1 <= page_size <= MAX_PAGE_SIZE:
             raise ValueError(f"page_size must be 1..{MAX_PAGE_SIZE}")
         self._auth = httpx.BasicAuth(api_key, "")
-        self._client = client
+        self._http = PoliteHttp(
+            client,
+            min_interval=min_request_interval,
+            max_attempts=max_attempts,
+            retry_wait=retry_wait,
+        )
         self._max_results = max_results
         self._page_size = page_size
         self._fetch_details = fetch_details
-        self._min_interval = min_request_interval
-        self._max_attempts = max_attempts
-        self._retry_wait = retry_wait or wait_exponential(multiplier=1, min=1, max=30)
-        self._last_request = 0.0
 
     async def fetch(self, query: SearchQuery, since: datetime) -> list[RawJob]:
         results = await self._search(query, since.astimezone(UTC).date())
@@ -150,7 +141,10 @@ class ReedSource:
         skip = 0
         while skip < self._max_results:
             page_params = {**params, "resultsToTake": self._page_size, "resultsToSkip": skip}
-            page = ReedSearchPage.model_validate(await self._get("/search", page_params))
+            data = await self._http.get_json(
+                f"{BASE_URL}/search", params=page_params, auth=self._auth
+            )
+            page = ReedSearchPage.model_validate(data)
             for result in page.results:
                 posted = parse_reed_date(result.date)
                 if posted is None or posted.date() >= since:
@@ -162,34 +156,12 @@ class ReedSource:
 
     async def _details(self, job_id: int) -> ReedJobDetails | None:
         try:
-            return ReedJobDetails.model_validate(await self._get(f"/jobs/{job_id}"))
+            data = await self._http.get_json(f"{BASE_URL}/jobs/{job_id}", auth=self._auth)
+            return ReedJobDetails.model_validate(data)
         except httpx.HTTPError as exc:
             # Expired or unavailable listing: keep the search snippet instead.
             logger.warning("Reed details for job %s unavailable: %s", job_id, exc)
             return None
-
-    async def _get(self, path: str, params: Mapping[str, str | int] | None = None) -> Any:
-        retrying = AsyncRetrying(
-            retry=retry_if_exception(_is_retryable),
-            wait=self._retry_wait,
-            stop=stop_after_attempt(self._max_attempts),
-            reraise=True,
-        )
-        async for attempt in retrying:
-            with attempt:
-                await self._throttle()
-                response = await self._client.get(
-                    f"{BASE_URL}{path}", params=params, auth=self._auth
-                )
-                response.raise_for_status()
-                return response.json()
-        raise AssertionError("unreachable: tenacity reraises on the final attempt")
-
-    async def _throttle(self) -> None:
-        delay = self._last_request + self._min_interval - time.monotonic()
-        if delay > 0:
-            await asyncio.sleep(delay)
-        self._last_request = time.monotonic()
 
     def _to_raw_job(self, result: ReedSearchResult, details: ReedJobDetails | None) -> RawJob:
         payload: dict[str, Any] = {"search": result.model_dump(by_alias=True)}

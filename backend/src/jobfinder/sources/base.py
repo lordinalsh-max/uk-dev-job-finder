@@ -28,6 +28,8 @@ class RawJob(BaseModel):
     title: str
     company_name: str
     location_raw: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
     salary_min: float | None = None
     salary_max: float | None = None
     salary_period: SalaryPeriod = SalaryPeriod.unknown
@@ -36,6 +38,10 @@ class RawJob(BaseModel):
     description: str = ""
     posted_at: datetime | None = None
     payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class SourceError(Exception):
+    """A source failed. The message must be safe to log and store: no credentials or URLs."""
 
 
 class JobSource(Protocol):

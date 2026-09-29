@@ -9,17 +9,19 @@ from jobfinder.models.enums import (
     RemotePolicy,
     SalaryPeriod,
 )
-from jobfinder.models.tables import Application, Company, IngestRun, Job
+from jobfinder.models.tables import Application, Company, GeoCache, IngestRun, Job, JobListing
 
 __all__ = [
     "Application",
     "ApplicationStatus",
     "Company",
     "ContractType",
+    "GeoCache",
     "IR35Status",
     "IngestRun",
     "IngestStatus",
     "Job",
+    "JobListing",
     "JobStatus",
     "RemotePolicy",
     "SalaryPeriod",

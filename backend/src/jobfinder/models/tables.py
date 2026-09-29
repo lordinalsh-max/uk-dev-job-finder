@@ -32,6 +32,11 @@ class Company(SQLModel, table=True):
 
 
 class Job(SQLModel, table=True):
+    """One real-world job. It may be listed on several sources (see JobListing).
+
+    `source`, `source_id` and `url` belong to the primary listing, the one first seen.
+    """
+
     __table_args__ = (UniqueConstraint("source", "source_id"),)
 
     id: int | None = Field(default=None, primary_key=True)
@@ -40,17 +45,23 @@ class Job(SQLModel, table=True):
     url: str
     title: str
     company_name: str = Field(index=True)
+    company_key: str = Field(default="", index=True)
     company_id: int | None = Field(default=None, foreign_key="company.id")
 
     location_raw: str | None = None
     location_normalised: str | None = None
+    region: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
     remote_policy: RemotePolicy = RemotePolicy.unknown
 
-    # Salary exactly as the source gives it; normalised to annual GBP in Phase 2.
+    # Salary as the source states it (or as parsed from text), plus annual GBP equivalents.
     salary_min: float | None = None
     salary_max: float | None = None
     salary_period: SalaryPeriod = SalaryPeriod.unknown
     salary_currency: str | None = None
+    salary_annual_min: float | None = None
+    salary_annual_max: float | None = None
 
     contract_type: ContractType = ContractType.unknown
     ir35: IR35Status = IR35Status.unknown
@@ -67,8 +78,33 @@ class Job(SQLModel, table=True):
     score_breakdown: dict[str, Any] | None = Field(default=None, sa_type=JSON)
     status: JobStatus = Field(default=JobStatus.new, index=True)
 
+
+class JobListing(SQLModel, table=True):
+    """One source's posting of a Job. Duplicates across boards share a job_id."""
+
+    __table_args__ = (UniqueConstraint("source", "source_id"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    job_id: int = Field(foreign_key="job.id", index=True)
+    source: str
+    source_id: str
+    url: str
+    first_seen_at: datetime = Field(sa_type=UTCDateTime)
+    last_seen_at: datetime = Field(sa_type=UTCDateTime)
     # Source response kept verbatim so later pipeline stages can be re-run without refetching.
     raw_payload: dict[str, Any] = Field(default_factory=dict, sa_type=JSON)
+
+
+class GeoCache(SQLModel, table=True):
+    """postcodes.io lookups, including misses, keyed by the lower-cased query."""
+
+    query: str = Field(primary_key=True)
+    found: bool
+    name: str | None = None
+    region: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    fetched_at: datetime = Field(sa_type=UTCDateTime)
 
 
 class Application(SQLModel, table=True):
@@ -93,6 +129,7 @@ class IngestRun(SQLModel, table=True):
     finished_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
     fetched: int = 0
     new: int = 0
+    merged: int = 0
     updated: int = 0
     errors: int = 0
     error_message: str | None = None

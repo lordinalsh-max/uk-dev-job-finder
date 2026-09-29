@@ -1,8 +1,7 @@
-"""Command-line entry point: `jobfinder ingest --source reed`."""
+"""Command-line entry point: `jobfinder ingest --source reed|adzuna|all`."""
 
 import argparse
 import asyncio
-import logging
 import sys
 from collections.abc import Sequence
 from datetime import timedelta
@@ -14,8 +13,10 @@ from sqlmodel import Session
 from jobfinder import __version__
 from jobfinder.core.config import get_settings
 from jobfinder.core.db import get_engine
+from jobfinder.core.logging import configure_logging
 from jobfinder.models import IngestRun, IngestStatus
-from jobfinder.pipeline.ingest import run_ingest, utcnow
+from jobfinder.pipeline.ingest import default_since, run_ingest, utcnow
+from jobfinder.pipeline.location import CachedGeocoder, PostcodesIoGeocoder
 from jobfinder.sources.base import SearchQuery
 from jobfinder.sources.registry import SOURCE_NAMES, SourceNotConfiguredError, build_source
 
@@ -26,14 +27,21 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="jobfinder")
     commands = parser.add_subparsers(dest="command", required=True)
 
-    ingest = commands.add_parser("ingest", help="fetch jobs from a source and store them")
-    ingest.add_argument("--source", required=True, choices=SOURCE_NAMES)
+    ingest = commands.add_parser("ingest", help="fetch jobs from sources and store them")
+    ingest.add_argument(
+        "--source",
+        required=True,
+        choices=[*SOURCE_NAMES, "all"],
+        help="'all' runs every source that has credentials",
+    )
     ingest.add_argument("--keywords", default="software developer")
     ingest.add_argument("--location", help="e.g. London")
     ingest.add_argument("--distance", type=int, help="miles from --location")
     ingest.add_argument("--min-salary", type=int)
     ingest.add_argument(
-        "--since-days", type=int, default=7, help="only jobs posted in the last N days"
+        "--since-days",
+        type=int,
+        help="only jobs posted in the last N days (default: since the source's last good run)",
     )
     return parser
 
@@ -51,32 +59,43 @@ async def _ingest(args: argparse.Namespace) -> int:
         distance_miles=args.distance,
         min_salary=args.min_salary,
     )
-    since = utcnow() - timedelta(days=args.since_days)
+    names = list(SOURCE_NAMES) if args.source == "all" else [args.source]
+    succeeded: list[bool] = []
 
     async with httpx.AsyncClient(timeout=30, headers={"User-Agent": USER_AGENT}) as client:
-        try:
-            source = build_source(args.source, settings, client)
-        except SourceNotConfiguredError as exc:
-            print(f"{args.source}: {exc}. Add it to .env.", file=sys.stderr)
-            return 2
         with Session(engine) as session:
-            run = await run_ingest(session, source, query, since, trigger="cli")
+            geocoder = CachedGeocoder(session, PostcodesIoGeocoder(client))
+            for name in names:
+                try:
+                    source = build_source(name, settings, client)
+                except SourceNotConfiguredError as exc:
+                    print(f"{name}: skipped, {exc}. Add it to .env.", file=sys.stderr)
+                    continue
+                now = utcnow()
+                since = (
+                    now - timedelta(days=args.since_days)
+                    if args.since_days is not None
+                    else default_since(session, name, now)
+                )
+                run = await run_ingest(
+                    session, source, query, since, geocoder=geocoder, trigger="cli"
+                )
+                succeeded.append(run.status is IngestStatus.succeeded)
+                print(
+                    f"{run.source}: {run.status} (run #{run.id}) - fetched {run.fetched}, "
+                    f"new {run.new}, merged {run.merged}, updated {run.updated}"
+                )
+                if run.status is not IngestStatus.succeeded:
+                    print(f"  error: {run.error_message}", file=sys.stderr)
 
-    print(
-        f"{run.source}: {run.status} (run #{run.id}) - "
-        f"fetched {run.fetched}, new {run.new}, updated {run.updated}"
-    )
-    if run.status is not IngestStatus.succeeded:
-        print(f"error: {run.error_message}", file=sys.stderr)
-        return 1
-    return 0
+    if not succeeded:
+        return 2
+    return 0 if all(succeeded) else 1
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
-    logging.basicConfig(
-        level=get_settings().log_level, format="%(levelname)s %(name)s: %(message)s"
-    )
+    configure_logging(get_settings().log_level)
     if args.command == "ingest":
         return asyncio.run(_ingest(args))
     raise AssertionError(f"unhandled command {args.command}")

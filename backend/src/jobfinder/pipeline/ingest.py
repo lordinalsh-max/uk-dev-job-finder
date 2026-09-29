@@ -1,67 +1,38 @@
+"""fetch -> normalise -> dedupe -> store, logged as one IngestRun per source."""
+
 import logging
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
-from datetime import UTC, datetime
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 
 from sqlmodel import Session, col, select
 
-from jobfinder.models import IngestRun, IngestStatus, Job
-from jobfinder.sources.base import JobSource, RawJob, SearchQuery
+from jobfinder.models import IngestRun, IngestStatus
+from jobfinder.pipeline.location import Geocoder
+from jobfinder.pipeline.normalised import normalise_job
+from jobfinder.pipeline.store import store_jobs
+from jobfinder.sources.base import JobSource, SearchQuery
 
 logger = logging.getLogger(__name__)
+
+DEFAULT_LOOKBACK = timedelta(days=7)
+# Re-fetch a little before the last run: Reed dates are day-granular and boards backfill.
+RUN_OVERLAP = timedelta(days=1)
 
 
 def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
-@dataclass(frozen=True)
-class UpsertResult:
-    new: int
-    updated: int
-
-
-def _apply_raw(job: Job, raw: RawJob) -> None:
-    """Copy source-owned fields. Never touches user state (status) or derived fields (score)."""
-    job.url = raw.url
-    job.title = raw.title
-    job.company_name = raw.company_name
-    job.location_raw = raw.location_raw
-    job.salary_min = raw.salary_min
-    job.salary_max = raw.salary_max
-    job.salary_period = raw.salary_period
-    job.salary_currency = raw.salary_currency
-    job.contract_type = raw.contract_type
-    job.description = raw.description
-    job.posted_at = raw.posted_at
-    job.raw_payload = raw.payload
-
-
-def upsert_jobs(session: Session, raw_jobs: Sequence[RawJob], seen_at: datetime) -> UpsertResult:
-    new = updated = 0
-    for raw in raw_jobs:
-        statement = select(Job).where(
-            col(Job.source) == raw.source, col(Job.source_id) == raw.source_id
-        )
-        job = session.exec(statement).first()
-        if job is None:
-            job = Job(
-                source=raw.source,
-                source_id=raw.source_id,
-                url=raw.url,
-                title=raw.title,
-                company_name=raw.company_name,
-                first_seen_at=seen_at,
-                last_seen_at=seen_at,
-            )
-            new += 1
-        else:
-            job.last_seen_at = seen_at
-            updated += 1
-        _apply_raw(job, raw)
-        session.add(job)
-    session.commit()
-    return UpsertResult(new=new, updated=updated)
+def default_since(session: Session, source: str, now: datetime) -> datetime:
+    """Start of the fetch window: the last successful run (minus overlap), else a week ago."""
+    last = session.exec(
+        select(IngestRun)
+        .where(col(IngestRun.source) == source, col(IngestRun.status) == IngestStatus.succeeded)
+        .order_by(col(IngestRun.started_at).desc())
+    ).first()
+    if last is None:
+        return now - DEFAULT_LOOKBACK
+    return max(last.started_at - RUN_OVERLAP, now - DEFAULT_LOOKBACK * 4)
 
 
 async def run_ingest(
@@ -70,20 +41,27 @@ async def run_ingest(
     query: SearchQuery,
     since: datetime,
     *,
+    geocoder: Geocoder,
     trigger: str,
     now: Callable[[], datetime] = utcnow,
 ) -> IngestRun:
-    """Fetch one source and upsert its jobs. Failures are recorded on the run, not raised."""
+    """Run one source through the pipeline. Failures are recorded on the run, not raised.
+
+    Idempotent: listings are keyed on (source, source_id), so re-running updates
+    rather than duplicates.
+    """
     run = IngestRun(source=source.name, trigger=trigger, started_at=now())
     session.add(run)
     session.commit()
+    logger.info("ingest %s started (since %s)", source.name, since.isoformat())
 
     try:
         raw_jobs = await source.fetch(query, since)
-        result = upsert_jobs(session, raw_jobs, now())
+        normalised = [await normalise_job(raw, geocoder) for raw in raw_jobs]
+        result = store_jobs(session, normalised, now())
     except Exception as exc:
         session.rollback()
-        logger.exception("ingest from %s failed", source.name)
+        logger.exception("ingest %s failed", source.name)
         run.status = IngestStatus.failed
         run.errors = 1
         run.error_message = f"{type(exc).__name__}: {exc}"
@@ -91,10 +69,20 @@ async def run_ingest(
         run.status = IngestStatus.succeeded
         run.fetched = len(raw_jobs)
         run.new = result.new
+        run.merged = result.merged
         run.updated = result.updated
 
     run.finished_at = now()
     session.add(run)
     session.commit()
     session.refresh(run)
+    logger.info(
+        "ingest %s %s: fetched=%d new=%d merged=%d updated=%d",
+        run.source,
+        run.status,
+        run.fetched,
+        run.new,
+        run.merged,
+        run.updated,
+    )
     return run

@@ -1,0 +1,8 @@
+{
+  "status": 200,
+  "result": [
+    {"code": "osgb4000000074813508", "name_1": "London Colney", "local_type": "Village", "outcode": "AL2", "county_unitary": "Hertfordshire", "district_borough": "St Albans", "region": "East of England", "country": "England", "longitude": -0.29742, "latitude": 51.72477},
+    {"code": "osgb4000000074813509", "name_1": "London", "local_type": "Capital City", "outcode": "WC2N", "county_unitary": null, "district_borough": "City of Westminster", "region": "London", "country": "England", "longitude": -0.12765, "latitude": 51.50732},
+    {"code": "osgb4000000074813510", "name_1": "London Apprentice", "local_type": "Hamlet", "outcode": "PL26", "county_unitary": "Cornwall", "district_borough": null, "region": "South West", "country": "England", "longitude": -4.79163, "latitude": 50.32148}
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "__CLASS__": "Adzuna::API::Response::JobSearchResults",
+  "count": 3,
+  "results": [
+    {
+      "__CLASS__": "Adzuna::API::Response::Job",
+      "id": "4800000001",
+      "title": "PHP Developer",
+      "description": "Legacy PHP estate&hellip;",
+      "created": "2026-08-01T09:00:00Z",
+      "redirect_url": "https://www.adzuna.co.uk/jobs/land/ad/4800000001?se=example",
+      "company": {"display_name": "Old Co"},
+      "location": {"display_name": "Leeds, West Yorkshire", "area": ["UK", "Yorkshire And The Humber", "West Yorkshire", "Leeds"]},
+      "salary_min": 40000,
+      "salary_max": 45000,
+      "salary_is_predicted": "0",
+      "contract_type": "permanent"
+    }
+  ]
+}

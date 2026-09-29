@@ -1,7 +1,7 @@
 import json
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 from sqlalchemy.pool import StaticPool
@@ -9,12 +9,26 @@ from sqlmodel import Session, SQLModel
 
 import jobfinder.models  # noqa: F401  (registers tables)
 from jobfinder.core.db import create_db_engine
+from jobfinder.pipeline.location import Place
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def load_fixture(relative_path: str) -> Any:
     return json.loads((FIXTURES / relative_path).read_text(encoding="utf-8"))
+
+
+class FakeGeocoder:
+    """Resolves a fixed set of place names; everything else is unknown."""
+
+    PLACES: ClassVar[dict[str, Place]] = {
+        "london": Place("London", "London", 51.50732, -0.12765),
+        "manchester": Place("Manchester", "North West", 53.47962, -2.24455),
+        "leeds": Place("Leeds", "Yorkshire and The Humber", 53.79648, -1.54785),
+    }
+
+    async def lookup(self, query: str) -> Place | None:
+        return self.PLACES.get(query.strip().lower())
 
 
 @pytest.fixture

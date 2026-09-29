@@ -21,7 +21,7 @@ Backend (run from `backend/`):
 | Types | `uv run mypy` (strict) |
 | Migrate DB | `uv run alembic upgrade head` |
 | New migration | `uv run alembic revision --autogenerate -m "..."` (then review it; `test_migrations` fails if models and migrations drift) |
-| Ingest | `uv run jobfinder ingest --source reed [--keywords ...] [--location London --distance 20] [--since-days 7]` |
+| Ingest | `uv run jobfinder ingest --source reed\|adzuna\|all [--keywords ...] [--location London --distance 20] [--since-days N]` (default window: since the source's last successful run, minus 1 day) |
 
 Frontend (run from `frontend/`):
 
@@ -48,7 +48,10 @@ Pre-commit: `cd backend && uv run pre-commit install` (hooks: ruff, mypy, tsc, e
 - Tests never make real HTTP calls. Mock `httpx` with `respx`, with response fixtures in `backend/tests/fixtures/<source>/`. Async tests use `pytest.mark.anyio`.
 - Sources implement `sources.base.JobSource` and emit `RawJob`. An adapter fills structured fields only when the source provides them as structured data; free-text parsing goes in `pipeline/`. Register new sources in `sources/registry.py`.
 - Datetimes are always timezone-aware UTC. Use `UTCDateTime` for DB columns, since SQLite drops timezones.
-- The ingest upsert (`pipeline/ingest.py`) only overwrites source-owned fields. It never touches `status` or `score`.
+- Pipeline: `sources` produce `RawJob`. Then `pipeline/normalised.py` (using the pure helpers in `normalise.py` and geocoding in `location.py`) turns them into `NormalisedJob`, then `dedupe.py`, then `store.py`, orchestrated by `ingest.py`.
+- A `Job` is one real role. Each board's posting is a `JobListing`, and the first one seen is primary. Primary listings overwrite source fields; secondary ones only fill gaps. User state (`status`) and `score` are never overwritten.
+- External HTTP goes through `sources/http.PoliteHttp` (throttle plus retries). Adapters whose credentials sit in the URL (Adzuna) must re-raise as `SourceError` with no URL. httpx request logging is silenced in `core/logging.py` for the same reason.
+- Tests run on Windows, so keep test code ASCII-only or build special characters with `chr()`.
 - Keep `pipeline/` and `scoring/` as small, typed, pure functions.
 - Say why before adding a dependency the plan doesn't list.
 - Job sources must use official APIs or alert emails. Scrapers stay behind `ENABLE_SCRAPERS=false`.
@@ -64,4 +67,9 @@ Pre-commit: `cd backend && uv run pre-commit install` (hooks: ruff, mypy, tsc, e
 - **Phase 1:** `Job.status` is dashboard triage (new/shortlisted/dismissed/applied). The application workflow lives on `Application.status`.
 - **Phase 1:** `IngestRun` has one row per source per run. Preferences storage is deferred to Phase 3, where its shape gets decided.
 - **Phase 1:** Reed has no date filter, so `since` is applied client-side. Details are fetched only for results inside the window. The adapter throttles to 0.5 s between requests; Reed documents no limit.
-- **Phase 1:** The Reed fixtures are hand-built from the documented and observed response shape, not recorded. Replace them with real recorded responses once a key is available.
+- **Phase 1:** The Reed fixtures are hand-built from the documented and observed response shape, not recorded. Phase 2 confirmed the field names and dates against the live API.
+- **Phase 2:** Day and hourly rates are annualised at 220 working days and 7.5 hours a day; the raw values are kept. An unknown period is taken from the text if possible, otherwise from magnitude (under £200 is hourly, under £2,000 a day rate). Salaries of zero or less count as unstated, because Reed sends `minimumSalary: 0`.
+- **Phase 2:** Adzuna's `salary_is_predicted` estimates are dropped (they stay in the payload). **Its terms require a "Jobs by Adzuna" attribution wherever its listings are shown. Add it in Phase 4.** Limits: 25/min, 250/day, 1000/week, 2500/month. The adapter throttles to 2.5 s and 5 pages a run.
+- **Phase 2:** Dedupe was tuned on a real Reed run. Agencies post many distinct roles under one generic title, so a job never absorbs two listings from the same source. Fuzzy matches (token-sort ratio of 95 or more) also need the same seniority words and overlapping salaries.
+- **Phase 2:** Geocoding uses postcodes.io (`/postcodes`, `/outcodes`, `/places`) and caches hits and misses forever in `geocache`. Ambiguous names pick an exact match, then the biggest settlement, so "Richmond" resolves to North Yorkshire. Biasing towards the preferred locations is a Phase 3 follow-up. Counties ("Oxfordshire") don't resolve.
+- **Phase 2:** SQLite migrations run with `PRAGMA foreign_keys=OFF` (in `alembic/env.py`) because batch mode rebuilds tables.

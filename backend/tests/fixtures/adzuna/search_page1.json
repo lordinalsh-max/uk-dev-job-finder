@@ -1,0 +1,53 @@
+{
+  "__CLASS__": "Adzuna::API::Response::JobSearchResults",
+  "count": 3,
+  "mean": 68000,
+  "results": [
+    {
+      "__CLASS__": "Adzuna::API::Response::Job",
+      "id": "4901234567",
+      "adref": "eyJhbGciOiJIUzI1NiJ9.example",
+      "title": "Senior <strong>Python</strong> Developer (Hybrid)",
+      "description": "Senior Python Developer needed for a growing fintech. FastAPI, PostgreSQL, AWS &amp; Terraform. Hybrid, 2 days a week in our London office&hellip;",
+      "created": "2026-09-28T07:15:00Z",
+      "redirect_url": "https://www.adzuna.co.uk/jobs/land/ad/4901234567?se=example",
+      "company": {"__CLASS__": "Adzuna::API::Response::Company", "display_name": "Acme Fintech"},
+      "location": {
+        "__CLASS__": "Adzuna::API::Response::Location",
+        "display_name": "London, UK",
+        "area": ["UK", "London"]
+      },
+      "latitude": 51.5074,
+      "longitude": -0.1278,
+      "salary_min": 75000,
+      "salary_max": 90000,
+      "salary_is_predicted": "0",
+      "contract_type": "permanent",
+      "contract_time": "full_time",
+      "category": {"__CLASS__": "Adzuna::API::Response::Category", "label": "IT Jobs", "tag": "it-jobs"}
+    },
+    {
+      "__CLASS__": "Adzuna::API::Response::Job",
+      "id": "4901234999",
+      "adref": "eyJhbGciOiJIUzI1NiJ9.example2",
+      "title": "Backend Engineer - Go",
+      "description": "Join our platform team building payment infrastructure in Go and Kubernetes. Fully remote (UK)&hellip;",
+      "created": "2026-09-27T12:00:00Z",
+      "redirect_url": "https://www.adzuna.co.uk/jobs/land/ad/4901234999?se=example",
+      "company": {"__CLASS__": "Adzuna::API::Response::Company", "display_name": "Paylane Ltd"},
+      "location": {
+        "__CLASS__": "Adzuna::API::Response::Location",
+        "display_name": "Bristol, South West England",
+        "area": ["UK", "South West England", "Bristol"]
+      },
+      "latitude": 51.4545,
+      "longitude": -2.5879,
+      "salary_min": 64231.52,
+      "salary_max": 64231.52,
+      "salary_is_predicted": "1",
+      "contract_type": null,
+      "contract_time": "full_time",
+      "category": {"__CLASS__": "Adzuna::API::Response::Category", "label": "IT Jobs", "tag": "it-jobs"}
+    }
+  ]
+}

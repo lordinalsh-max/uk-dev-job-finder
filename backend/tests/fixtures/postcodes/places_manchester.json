@@ -1,0 +1,6 @@
+{
+  "status": 200,
+  "result": [
+    {"code": "osgb4000000074559125", "name_1": "Manchester", "local_type": "City", "outcode": "M2", "county_unitary": "Manchester", "district_borough": null, "region": "North West", "country": "England", "longitude": -2.24455, "latitude": 53.47962}
+  ]
+}
