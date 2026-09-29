@@ -1,0 +1,23 @@
+{
+  "employerId": 732210,
+  "employerName": "Northern Digital Recruitment",
+  "jobId": 55001235,
+  "jobTitle": "Contract React Developer - Outside IR35",
+  "locationName": "Manchester",
+  "minimumSalary": 500.0,
+  "maximumSalary": 600.0,
+  "yearlyMinimumSalary": 120000.0,
+  "yearlyMaximumSalary": 144000.0,
+  "currency": "GBP",
+  "salaryType": "per day",
+  "salary": "£500 - £600 per day",
+  "datePosted": "28/09/2026",
+  "expirationDate": "12/10/2026",
+  "externalUrl": "https://careers.example.co.uk/apply/8812",
+  "jobUrl": "https://www.reed.co.uk/jobs/contract-react-developer-outside-ir35/55001235",
+  "partTime": false,
+  "fullTime": true,
+  "contractType": "Contract",
+  "jobDescription": "<p>6 month contract, outside IR35.</p><p>React, TypeScript, Node. Fully remote (UK only).</p>",
+  "applicationCount": 4
+}

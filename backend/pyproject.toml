@@ -4,18 +4,25 @@ version = "0.1.0"
 description = "Personal UK software developer job finder"
 requires-python = ">=3.12"
 dependencies = [
+    "alembic>=1.20.0",
     "fastapi>=0.115",
+    "httpx>=0.28.1",
     "pydantic>=2.9",
     "pydantic-settings>=2.6",
+    "sqlmodel>=0.0.47",
+    "tenacity>=9.1.4",
     "uvicorn[standard]>=0.32",
 ]
 
+[project.scripts]
+jobfinder = "jobfinder.cli:main"
+
 [dependency-groups]
 dev = [
-    "httpx>=0.28",
     "mypy>=1.13",
     "pre-commit>=4.0",
     "pytest>=8.3",
+    "respx>=0.23.1",
     "ruff>=0.8",
 ]
 
@@ -36,6 +43,8 @@ select = ["E", "F", "W", "I", "N", "UP", "B", "SIM", "RUF", "ASYNC", "PT"]
 [tool.ruff.lint.isort]
 # Needed when ruff runs from the repo root (pre-commit).
 known-first-party = ["jobfinder"]
+# The local `alembic/` migrations folder would otherwise make it look first-party.
+known-third-party = ["alembic"]
 
 [tool.mypy]
 strict = true

@@ -1,0 +1,40 @@
+{
+  "results": [
+    {
+      "jobId": 55001234,
+      "employerId": 610021,
+      "employerName": "Acme Fintech Ltd",
+      "employerProfileId": null,
+      "employerProfileName": null,
+      "jobTitle": "Senior Python Developer",
+      "locationName": "London",
+      "minimumSalary": 75000.0,
+      "maximumSalary": 90000.0,
+      "currency": "GBP",
+      "expirationDate": "10/11/2026",
+      "date": "27/09/2026",
+      "jobDescription": "Senior Python Developer needed for a growing fintech. FastAPI, PostgreSQL, AWS. Hybrid, 2 days a week in our London office... ",
+      "applications": 12,
+      "jobUrl": "https://www.reed.co.uk/jobs/senior-python-developer/55001234"
+    },
+    {
+      "jobId": 55001235,
+      "employerId": 732210,
+      "employerName": "Northern Digital Recruitment",
+      "employerProfileId": null,
+      "employerProfileName": null,
+      "jobTitle": "Contract React Developer - Outside IR35",
+      "locationName": "Manchester",
+      "minimumSalary": 500.0,
+      "maximumSalary": 600.0,
+      "currency": "GBP",
+      "expirationDate": "12/10/2026",
+      "date": "28/09/2026",
+      "jobDescription": "6 month contract, outside IR35. React, TypeScript, Node. Fully remote (UK only)... ",
+      "applications": 4,
+      "jobUrl": "https://www.reed.co.uk/jobs/contract-react-developer-outside-ir35/55001235"
+    }
+  ],
+  "ambiguousLocations": [],
+  "totalResults": 3
+}

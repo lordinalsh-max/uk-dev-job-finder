@@ -1,0 +1,23 @@
+{
+  "employerId": 610021,
+  "employerName": "Acme Fintech Ltd",
+  "jobId": 55001234,
+  "jobTitle": "Senior Python Developer",
+  "locationName": "London",
+  "minimumSalary": 75000.0,
+  "maximumSalary": 90000.0,
+  "yearlyMinimumSalary": 75000.0,
+  "yearlyMaximumSalary": 90000.0,
+  "currency": "GBP",
+  "salaryType": "per annum",
+  "salary": "£75,000 - £90,000 per annum",
+  "datePosted": "27/09/2026",
+  "expirationDate": "10/11/2026",
+  "externalUrl": null,
+  "jobUrl": "https://www.reed.co.uk/jobs/senior-python-developer/55001234",
+  "partTime": false,
+  "fullTime": true,
+  "contractType": "Permanent",
+  "jobDescription": "<p>Senior Python Developer needed for a growing fintech.</p><ul><li>FastAPI, PostgreSQL, AWS</li><li>Hybrid: 2 days a week in our London office</li></ul>",
+  "applicationCount": 12
+}

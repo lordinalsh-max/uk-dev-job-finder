@@ -1,0 +1,23 @@
+{
+  "results": [
+    {
+      "jobId": 55001236,
+      "employerId": 811932,
+      "employerName": "Leeds Logistics plc",
+      "employerProfileId": null,
+      "employerProfileName": null,
+      "jobTitle": "Java Developer",
+      "locationName": "Leeds",
+      "minimumSalary": null,
+      "maximumSalary": null,
+      "currency": null,
+      "expirationDate": "15/09/2026",
+      "date": "01/08/2026",
+      "jobDescription": "Java developer for our warehouse systems team... ",
+      "applications": 30,
+      "jobUrl": "https://www.reed.co.uk/jobs/java-developer/55001236"
+    }
+  ],
+  "ambiguousLocations": [],
+  "totalResults": 3
+}

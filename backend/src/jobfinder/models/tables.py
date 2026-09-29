@@ -1,0 +1,98 @@
+from datetime import date, datetime
+from typing import Any
+
+from sqlalchemy import JSON, UniqueConstraint
+from sqlmodel import Field, SQLModel
+
+from jobfinder.models.enums import (
+    ApplicationStatus,
+    ContractType,
+    IngestStatus,
+    IR35Status,
+    JobStatus,
+    RemotePolicy,
+    SalaryPeriod,
+)
+from jobfinder.models.types import UTCDateTime
+
+
+class Company(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    name: str = Field(unique=True, index=True)
+    companies_house_number: str | None = Field(default=None, index=True)
+    website: str | None = None
+    size: str | None = None
+    industry: str | None = None
+    sic_codes: list[str] = Field(default_factory=list, sa_type=JSON)
+    incorporated_on: date | None = None
+    registered_address: str | None = None
+    summary: str | None = None
+    notes: str = ""
+    updated_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
+
+
+class Job(SQLModel, table=True):
+    __table_args__ = (UniqueConstraint("source", "source_id"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    source: str = Field(index=True)
+    source_id: str
+    url: str
+    title: str
+    company_name: str = Field(index=True)
+    company_id: int | None = Field(default=None, foreign_key="company.id")
+
+    location_raw: str | None = None
+    location_normalised: str | None = None
+    remote_policy: RemotePolicy = RemotePolicy.unknown
+
+    # Salary exactly as the source gives it; normalised to annual GBP in Phase 2.
+    salary_min: float | None = None
+    salary_max: float | None = None
+    salary_period: SalaryPeriod = SalaryPeriod.unknown
+    salary_currency: str | None = None
+
+    contract_type: ContractType = ContractType.unknown
+    ir35: IR35Status = IR35Status.unknown
+    seniority: str | None = None
+    tech_stack: list[str] = Field(default_factory=list, sa_type=JSON)
+    description: str = ""
+
+    posted_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
+    first_seen_at: datetime = Field(sa_type=UTCDateTime)
+    last_seen_at: datetime = Field(sa_type=UTCDateTime)
+
+    dedupe_hash: str | None = Field(default=None, index=True)
+    score: float | None = Field(default=None, index=True)
+    score_breakdown: dict[str, Any] | None = Field(default=None, sa_type=JSON)
+    status: JobStatus = Field(default=JobStatus.new, index=True)
+
+    # Source response kept verbatim so later pipeline stages can be re-run without refetching.
+    raw_payload: dict[str, Any] = Field(default_factory=dict, sa_type=JSON)
+
+
+class Application(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    job_id: int = Field(foreign_key="job.id", unique=True)
+    status: ApplicationStatus = ApplicationStatus.new
+    created_at: datetime = Field(sa_type=UTCDateTime)
+    updated_at: datetime = Field(sa_type=UTCDateTime)
+    applied_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
+    cv_version: str | None = None
+    notes: str = ""
+
+
+class IngestRun(SQLModel, table=True):
+    """One source's fetch within an ingest run."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    source: str = Field(index=True)
+    trigger: str
+    status: IngestStatus = IngestStatus.running
+    started_at: datetime = Field(sa_type=UTCDateTime)
+    finished_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
+    fetched: int = 0
+    new: int = 0
+    updated: int = 0
+    errors: int = 0
+    error_message: str | None = None

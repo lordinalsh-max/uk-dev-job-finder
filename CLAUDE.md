@@ -19,6 +19,9 @@ Backend (run from `backend/`):
 | Test | `uv run pytest` |
 | Lint / format | `uv run ruff check .` / `uv run ruff format .` |
 | Types | `uv run mypy` (strict) |
+| Migrate DB | `uv run alembic upgrade head` |
+| New migration | `uv run alembic revision --autogenerate -m "..."` (then review it; `test_migrations` fails if models and migrations drift) |
+| Ingest | `uv run jobfinder ingest --source reed [--keywords ...] [--location London --distance 20] [--since-days 7]` |
 
 Frontend (run from `frontend/`):
 
@@ -42,7 +45,10 @@ Pre-commit: `cd backend && uv run pre-commit install` (hooks: ruff, mypy, tsc, e
 - Give every route an explicit `operation_id` and a Pydantic response model so the generated types stay readable.
 - Backend routes have no prefix (`/health`, `/jobs`). The frontend calls `/api/...`, and the Vite proxy strips the prefix.
 - Settings come from `jobfinder.core.config.get_settings()` (pydantic-settings, reads the repo-root `.env`). All API keys are optional, and a feature with no key is skipped, not a crash.
-- Tests never make real HTTP calls. Mock `httpx` with `respx` (from Phase 1).
+- Tests never make real HTTP calls. Mock `httpx` with `respx`, with response fixtures in `backend/tests/fixtures/<source>/`. Async tests use `pytest.mark.anyio`.
+- Sources implement `sources.base.JobSource` and emit `RawJob`. An adapter fills structured fields only when the source provides them as structured data; free-text parsing goes in `pipeline/`. Register new sources in `sources/registry.py`.
+- Datetimes are always timezone-aware UTC. Use `UTCDateTime` for DB columns, since SQLite drops timezones.
+- The ingest upsert (`pipeline/ingest.py`) only overwrites source-owned fields. It never touches `status` or `score`.
 - Keep `pipeline/` and `scoring/` as small, typed, pure functions.
 - Say why before adding a dependency the plan doesn't list.
 - Job sources must use official APIs or alert emails. Scrapers stay behind `ENABLE_SCRAPERS=false`.
@@ -53,3 +59,9 @@ Pre-commit: `cd backend && uv run pre-commit install` (hooks: ruff, mypy, tsc, e
 - **Phase 0:** Added `openapi-fetch` (same project as `openapi-typescript`) as the typed client, so there is no hand-written fetch wrapper.
 - **Phase 0:** TypeScript is pinned to `~5.9` because typescript-eslint and openapi-typescript don't support TS 6.1+/7 yet.
 - **Phase 0:** Dark mode follows the OS (`prefers-color-scheme`) through Tailwind's default `dark:` variant.
+- **Phase 1:** The CLI uses stdlib `argparse`, so no new dependency.
+- **Phase 1:** `Job.raw_payload` stores the source response verbatim, so Phase 2 normalisation can be re-run without refetching.
+- **Phase 1:** `Job.status` is dashboard triage (new/shortlisted/dismissed/applied). The application workflow lives on `Application.status`.
+- **Phase 1:** `IngestRun` has one row per source per run. Preferences storage is deferred to Phase 3, where its shape gets decided.
+- **Phase 1:** Reed has no date filter, so `since` is applied client-side. Details are fetched only for results inside the window. The adapter throttles to 0.5 s between requests; Reed documents no limit.
+- **Phase 1:** The Reed fixtures are hand-built from the documented and observed response shape, not recorded. Replace them with real recorded responses once a key is available.
