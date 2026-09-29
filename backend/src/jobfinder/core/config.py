@@ -10,8 +10,11 @@ from pathlib import Path
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Repo root `.env` (backend/src/jobfinder/core/config.py -> repo root is parents[4]).
-_REPO_ENV = Path(__file__).resolve().parents[4] / ".env"
+# backend/src/jobfinder/core/config.py: parents[3] is backend/, parents[4] the repo root.
+_BACKEND_DIR = Path(__file__).resolve().parents[3]
+_REPO_ENV = _BACKEND_DIR.parent / ".env"
+# Anchored to backend/, so the CLI and the server use the same file whatever the cwd.
+_DEFAULT_DB = f"sqlite:///{(_BACKEND_DIR / 'jobfinder.db').as_posix()}"
 
 
 class Settings(BaseSettings):
@@ -21,7 +24,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    database_url: str = "sqlite:///./jobfinder.db"
+    database_url: str = _DEFAULT_DB
     log_level: str = "INFO"
 
     reed_api_key: SecretStr | None = None

@@ -5,6 +5,7 @@ from jobfinder.enrichment.keywords import (
     detect_ir35,
     detect_seniority,
     detect_tech,
+    tech_spans,
     unknown_tech,
 )
 from jobfinder.models import IR35Status, Seniority
@@ -95,3 +96,17 @@ def test_detect_seniority(title: str, expected: Seniority | None) -> None:
 )
 def test_detect_ir35(text: str, expected: IR35Status) -> None:
     assert detect_ir35(text) is expected
+
+
+def test_tech_spans_prefers_longest_and_sorts() -> None:
+    text = "React Native and React, plus Python."
+    assert tech_spans(text) == [
+        ("React Native", 0, 12),
+        ("React", 17, 22),
+        ("Python", 29, 35),
+    ]
+    assert [text[start:end] for _, start, end in tech_spans(text)] == [
+        "React Native",
+        "React",
+        "Python",
+    ]

@@ -464,3 +464,12 @@ def test_london_hybrid_scores_like_a_local_commute() -> None:
     assert factor is not None
     assert factor.score == pytest.approx(1.0)
     assert factor.detail == "0 miles from London (hybrid)"
+
+
+@pytest.mark.parametrize(
+    ("hours", "label"),
+    [(3, "posted today"), (30, "posted yesterday"), (4.7 * 24, "posted 4 days ago")],
+)
+def test_recency_label_counts_whole_days(hours: float, label: str) -> None:
+    factor = recency_factor(job(posted_at=NOW - timedelta(hours=hours)), prefs(), NOW)
+    assert factor.detail == label

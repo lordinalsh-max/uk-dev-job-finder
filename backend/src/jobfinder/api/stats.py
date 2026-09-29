@@ -1,0 +1,36 @@
+from datetime import date, timedelta
+from typing import Annotated
+
+from fastapi import APIRouter, Query
+from sqlalchemy import func
+from sqlmodel import col, select
+
+from jobfinder.api.deps import SessionDep
+from jobfinder.api.schemas import DayCount, NamedCount, Stats
+from jobfinder.models import Job, JobListing
+from jobfinder.pipeline.ingest import utcnow
+
+router = APIRouter(tags=["stats"])
+
+
+@router.get("/stats", operation_id="getStats")
+def get_stats(session: SessionDep, days: Annotated[int, Query(ge=1, le=365)] = 30) -> Stats:
+    since = utcnow() - timedelta(days=days)
+    day = func.date(col(Job.first_seen_at))
+    new_per_day = session.exec(
+        select(day, func.count()).where(col(Job.first_seen_at) >= since).group_by(day).order_by(day)
+    ).all()
+    per_source = session.exec(
+        select(JobListing.source, func.count()).group_by(col(JobListing.source))
+    ).all()
+    status_counts = session.exec(select(Job.status, func.count()).group_by(col(Job.status))).all()
+
+    return Stats(
+        total_jobs=session.exec(select(func.count()).select_from(Job)).one(),
+        passing_jobs=session.exec(
+            select(func.count()).select_from(Job).where(col(Job.filtered_out).is_(False))
+        ).one(),
+        new_per_day=[DayCount(day=date.fromisoformat(d), count=n) for d, n in new_per_day],
+        per_source=[NamedCount(name=s, count=n) for s, n in per_source],
+        status_counts=[NamedCount(name=str(s), count=n) for s, n in status_counts],
+    )

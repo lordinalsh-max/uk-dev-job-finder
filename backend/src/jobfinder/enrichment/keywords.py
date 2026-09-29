@@ -124,6 +124,24 @@ def detect_tech(text: str) -> list[str]:
     return [name for name, pattern in _TECH_PATTERNS.items() if pattern.search(text)]
 
 
+def tech_spans(text: str) -> list[tuple[str, int, int]]:
+    """(canonical name, start, end) for each tech mention, sorted, without overlaps.
+
+    Where mentions overlap ('React Native' contains 'React'), the longest wins.
+    """
+    found = [
+        (name, match.start(), match.end())
+        for name, pattern in _TECH_PATTERNS.items()
+        for match in pattern.finditer(text)
+    ]
+    found.sort(key=lambda span: (span[1], -(span[2] - span[1])))
+    spans: list[tuple[str, int, int]] = []
+    for span in found:
+        if not spans or span[1] >= spans[-1][2]:
+            spans.append(span)
+    return spans
+
+
 def canonical_tech(name: str) -> str | None:
     return _TECH_ALIASES.get(" ".join(name.lower().split()))
 

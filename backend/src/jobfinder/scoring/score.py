@@ -271,8 +271,17 @@ def recency_factor(job: JobFeatures, prefs: Preferences, now: datetime) -> Facto
         return Factor(0.5, "posting date unknown")
     age_days = max(0.0, (now - job.posted_at).total_seconds() / 86400)
     score = 0.5 ** (age_days / prefs.recency_half_life_days)
-    label = "today" if age_days < 1 else f"{age_days:.0f} day{'s' if age_days >= 1.5 else ''} ago"
-    return Factor(score, f"posted {label}")
+    return Factor(score, f"posted {_age_label(age_days)}")
+
+
+def _age_label(age_days: float) -> str:
+    """Whole days elapsed, matching the frontend's formatAge."""
+    days = int(age_days)
+    if days == 0:
+        return "today"
+    if days == 1:
+        return "yesterday"
+    return f"{days} days ago"
 
 
 def remote_factor(job: JobFeatures, prefs: Preferences) -> Factor:

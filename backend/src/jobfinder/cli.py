@@ -11,33 +11,24 @@ import asyncio
 import json
 import sys
 from collections.abc import Sequence
-from datetime import timedelta
 from pathlib import Path
 
-import httpx
 from pydantic import ValidationError
 from sqlalchemy import Engine, inspect
 from sqlmodel import Session, col, select
 
-from jobfinder import __version__
 from jobfinder.core.config import get_settings
 from jobfinder.core.db import get_engine
 from jobfinder.core.logging import configure_logging
 from jobfinder.enrichment.keywords import unknown_tech
 from jobfinder.models import IngestStatus, Job, UserPreferences
-from jobfinder.pipeline.ingest import default_since, run_ingest, utcnow
+from jobfinder.pipeline.ingest import utcnow
 from jobfinder.pipeline.location import CachedGeocoder, PostcodesIoGeocoder
-from jobfinder.scoring.apply import rescore_jobs
-from jobfinder.scoring.preferences import (
-    Preferences,
-    geocode_locations,
-    load_preferences,
-    save_preferences,
-)
+from jobfinder.pipeline.runner import http_client, ingest_lock, ingest_sources
+from jobfinder.scoring.apply import RescoreResult, rescore_jobs, update_preferences
+from jobfinder.scoring.preferences import Preferences, load_preferences
 from jobfinder.sources.base import SearchQuery
-from jobfinder.sources.registry import SOURCE_NAMES, SourceNotConfiguredError, build_source
-
-USER_AGENT = f"jobfinder/{__version__} (personal job search)"
+from jobfinder.sources.registry import SOURCE_NAMES
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -82,21 +73,11 @@ def _database_ready(engine: Engine) -> bool:
     return False
 
 
-def _near(prefs: Preferences) -> list[tuple[float, float]]:
-    return [
-        (loc.latitude, loc.longitude)
-        for loc in prefs.locations
-        if loc.latitude is not None and loc.longitude is not None
-    ]
-
-
-def _rescore(session: Session) -> None:
-    result = rescore_jobs(session, load_preferences(session), utcnow())
+def _print_rescore(result: RescoreResult) -> None:
     print(f"scored {result.scored} jobs, {result.passed} pass your filters")
 
 
 async def _ingest(args: argparse.Namespace, engine: Engine) -> int:
-    settings = get_settings()
     query = SearchQuery(
         keywords=args.keywords,
         location=args.location,
@@ -104,36 +85,34 @@ async def _ingest(args: argparse.Namespace, engine: Engine) -> int:
         min_salary=args.min_salary,
     )
     names = list(SOURCE_NAMES) if args.source == "all" else [args.source]
-    succeeded: list[bool] = []
 
-    async with httpx.AsyncClient(timeout=30, headers={"User-Agent": USER_AGENT}) as client:
+    async with http_client() as client, ingest_lock:
         with Session(engine) as session:
-            near = _near(load_preferences(session))
-            geocoder = CachedGeocoder(session, PostcodesIoGeocoder(client, near=near))
-            for name in names:
-                try:
-                    source = build_source(name, settings, client)
-                except SourceNotConfiguredError as exc:
-                    print(f"{name}: skipped, {exc}. Add it to .env.", file=sys.stderr)
-                    continue
-                now = utcnow()
-                since = (
-                    now - timedelta(days=args.since_days)
-                    if args.since_days is not None
-                    else default_since(session, name, now)
-                )
-                run = await run_ingest(
-                    session, source, query, since, geocoder=geocoder, trigger="cli"
-                )
-                succeeded.append(run.status is IngestStatus.succeeded)
-                print(
-                    f"{run.source}: {run.status} (run #{run.id}) - fetched {run.fetched}, "
-                    f"new {run.new}, merged {run.merged}, updated {run.updated}"
-                )
-                if run.status is not IngestStatus.succeeded:
-                    print(f"  error: {run.error_message}", file=sys.stderr)
-            if succeeded:
-                _rescore(session)
+            summary = await ingest_sources(
+                session,
+                client,
+                get_settings(),
+                names,
+                query,
+                trigger="cli",
+                since_days=args.since_days,
+            )
+
+    succeeded: list[bool] = []
+    for outcome in summary.outcomes:
+        if outcome.run_id is None:
+            print(f"{outcome.source}: skipped, {outcome.error}. Add it to .env.", file=sys.stderr)
+            continue
+        succeeded.append(outcome.status is IngestStatus.succeeded)
+        print(
+            f"{outcome.source}: {outcome.status} (run #{outcome.run_id}) - fetched "
+            f"{outcome.fetched}, new {outcome.new}, merged {outcome.merged}, "
+            f"updated {outcome.updated}"
+        )
+        if outcome.status is not IngestStatus.succeeded:
+            print(f"  error: {outcome.error}", file=sys.stderr)
+    if summary.rescore is not None:
+        _print_rescore(summary.rescore)
 
     if not succeeded:
         return 2
@@ -159,18 +138,16 @@ async def _load_preferences(prefs: Preferences, path: Path, engine: Engine) -> i
                 file=sys.stderr,
             )
 
-    async with httpx.AsyncClient(timeout=30, headers={"User-Agent": USER_AGENT}) as client:
+    async with http_client() as client:
         with Session(engine) as session:
+            geocoder = CachedGeocoder(session, PostcodesIoGeocoder(client))
             try:
-                prefs = await geocode_locations(
-                    prefs, CachedGeocoder(session, PostcodesIoGeocoder(client))
-                )
+                _, result = await update_preferences(session, prefs, geocoder, utcnow())
             except ValueError as exc:
                 print(f"error: {exc}", file=sys.stderr)
                 return 2
-            save_preferences(session, prefs, utcnow())
-            print(f"saved preferences from {path}")
-            _rescore(session)
+    print(f"saved preferences from {path}")
+    _print_rescore(result)
     return 0
 
 
@@ -220,7 +197,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "preferences":
             print(json.dumps(load_preferences(session).model_dump(mode="json"), indent=2))
         elif args.command == "rescore":
-            _rescore(session)
+            _print_rescore(rescore_jobs(session, load_preferences(session), utcnow()))
         elif args.command == "top":
             _show_top(session, args.limit, args.all)
     return 0

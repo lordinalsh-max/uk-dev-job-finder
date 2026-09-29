@@ -1,0 +1,16 @@
+import type { components, operations } from "./schema";
+
+type Schemas = components["schemas"];
+
+export type JobSummary = Schemas["JobSummary"];
+export type JobDetail = Schemas["JobDetail"];
+export type JobPage = Schemas["JobPage"];
+export type JobStatus = Schemas["JobStatus"];
+export type RemotePolicy = Schemas["RemotePolicy"];
+export type Salary = Schemas["Salary"];
+export type ScoreBreakdown = Schemas["ScoreBreakdown"];
+export type Listing = Schemas["Listing"];
+export type TechSpan = Schemas["TechSpan"];
+export type Preferences = Schemas["Preferences"];
+
+export type JobFilters = NonNullable<operations["listJobs"]["parameters"]["query"]>;

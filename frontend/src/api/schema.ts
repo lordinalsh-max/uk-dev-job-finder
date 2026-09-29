@@ -21,10 +21,174 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Jobs
+         * @description Jobs matching the filters. Excludes jobs your hard filters reject unless include_filtered.
+         */
+        get: operations["listJobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Job */
+        get: operations["getJob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Job */
+        patch: operations["updateJob"];
+        trace?: never;
+    };
+    "/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Preferences */
+        get: operations["getPreferences"];
+        /**
+         * Put Preferences
+         * @description Save preferences (geocoding new locations) and rescore every job.
+         */
+        put: operations["putPreferences"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/preferences/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Preferences
+         * @description How many current jobs would pass these preferences. Nothing is saved.
+         */
+        post: operations["previewPreferences"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ingest/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Ingest
+         * @description Start fetching in the background. Poll GET /ingest/runs for progress.
+         */
+        post: operations["runIngest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ingest/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ingest Runs */
+        get: operations["listIngestRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Stats */
+        get: operations["getStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * ContractType
+         * @enum {string}
+         */
+        ContractType: "permanent" | "contract" | "temporary" | "unknown";
+        /** DayCount */
+        DayCount: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Count */
+            count: number;
+        };
+        /** Factor */
+        Factor: {
+            /** Score */
+            score: number;
+            /** Weight */
+            weight: number;
+            /** Points */
+            points: number;
+            /** Detail */
+            detail: string;
+        };
+        /** HTTPValidationError */
+        HTTPValidationError: {
+            /** Detail */
+            detail?: components["schemas"]["ValidationError"][];
+        };
         /** HealthResponse */
         HealthResponse: {
             /**
@@ -39,6 +203,407 @@ export interface components {
              * Format: date-time
              */
             server_time: string;
+        };
+        /**
+         * IR35Status
+         * @enum {string}
+         */
+        IR35Status: "inside" | "outside" | "unknown";
+        /** IngestRequest */
+        IngestRequest: {
+            /**
+             * Sources
+             * @description Default: every source
+             */
+            sources?: string[] | null;
+            /**
+             * Keywords
+             * @default software developer
+             */
+            keywords: string;
+            /** Location */
+            location?: string | null;
+            /** Distance Miles */
+            distance_miles?: number | null;
+            /** Since Days */
+            since_days?: number | null;
+        };
+        /** IngestRunOut */
+        IngestRunOut: {
+            /** Id */
+            id: number;
+            /** Source */
+            source: string;
+            /** Trigger */
+            trigger: string;
+            status: components["schemas"]["IngestStatus"];
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Fetched */
+            fetched: number;
+            /** New */
+            new: number;
+            /** Merged */
+            merged: number;
+            /** Updated */
+            updated: number;
+            /** Errors */
+            errors: number;
+            /** Error Message */
+            error_message: string | null;
+        };
+        /** IngestRuns */
+        IngestRuns: {
+            /** Running */
+            running: boolean;
+            /** Runs */
+            runs: components["schemas"]["IngestRunOut"][];
+        };
+        /** IngestStarted */
+        IngestStarted: {
+            /** Sources */
+            sources: string[];
+        };
+        /**
+         * IngestStatus
+         * @enum {string}
+         */
+        IngestStatus: "running" | "succeeded" | "failed";
+        /** JobDetail */
+        JobDetail: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Company Name */
+            company_name: string;
+            /** Location */
+            location: string | null;
+            /** Region */
+            region: string | null;
+            remote_policy: components["schemas"]["RemotePolicy"];
+            contract_type: components["schemas"]["ContractType"];
+            seniority: components["schemas"]["Seniority"] | null;
+            salary: components["schemas"]["Salary"];
+            /** Tech Stack */
+            tech_stack: string[];
+            /** Score */
+            score: number | null;
+            /** Filtered Out */
+            filtered_out: boolean;
+            status: components["schemas"]["JobStatus"];
+            /** Posted At */
+            posted_at: string | null;
+            /**
+             * First Seen At
+             * Format: date-time
+             */
+            first_seen_at: string;
+            /** Url */
+            url: string;
+            /**
+             * Sources
+             * @description Every source listing this job, primary first
+             */
+            sources: string[];
+            /** Description */
+            description: string;
+            /**
+             * Tech Spans
+             * @description Tech mentions in `description`, for highlighting
+             */
+            tech_spans: components["schemas"]["TechSpan"][];
+            /** Location Raw */
+            location_raw: string | null;
+            ir35: components["schemas"]["IR35Status"];
+            /** Notes */
+            notes: string;
+            /**
+             * Last Seen At
+             * Format: date-time
+             */
+            last_seen_at: string;
+            score_breakdown: components["schemas"]["ScoreBreakdown"] | null;
+            /** Listings */
+            listings: components["schemas"]["Listing"][];
+        };
+        /** JobPage */
+        JobPage: {
+            /** Items */
+            items: components["schemas"]["JobSummary"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /**
+         * JobStatus
+         * @description Triage state of a job on the dashboard.
+         * @enum {string}
+         */
+        JobStatus: "new" | "shortlisted" | "dismissed" | "applied";
+        /** JobSummary */
+        JobSummary: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Company Name */
+            company_name: string;
+            /** Location */
+            location: string | null;
+            /** Region */
+            region: string | null;
+            remote_policy: components["schemas"]["RemotePolicy"];
+            contract_type: components["schemas"]["ContractType"];
+            seniority: components["schemas"]["Seniority"] | null;
+            salary: components["schemas"]["Salary"];
+            /** Tech Stack */
+            tech_stack: string[];
+            /** Score */
+            score: number | null;
+            /** Filtered Out */
+            filtered_out: boolean;
+            status: components["schemas"]["JobStatus"];
+            /** Posted At */
+            posted_at: string | null;
+            /**
+             * First Seen At
+             * Format: date-time
+             */
+            first_seen_at: string;
+            /** Url */
+            url: string;
+            /**
+             * Sources
+             * @description Every source listing this job, primary first
+             */
+            sources: string[];
+        };
+        /** JobUpdate */
+        JobUpdate: {
+            status?: components["schemas"]["JobStatus"] | null;
+            /** Notes */
+            notes?: string | null;
+        };
+        /** Listing */
+        Listing: {
+            /** Source */
+            source: string;
+            /** Url */
+            url: string;
+            /**
+             * First Seen At
+             * Format: date-time
+             */
+            first_seen_at: string;
+            /**
+             * Last Seen At
+             * Format: date-time
+             */
+            last_seen_at: string;
+        };
+        /** NamedCount */
+        NamedCount: {
+            /** Name */
+            name: string;
+            /** Count */
+            count: number;
+        };
+        /** Preferences */
+        Preferences: {
+            /** Locations */
+            locations?: components["schemas"]["PreferredLocation"][];
+            /** Accepted Remote Policies */
+            accepted_remote_policies?: components["schemas"]["RemotePolicy"][];
+            /** Remote Scores */
+            remote_scores?: {
+                [key: string]: number;
+            };
+            /** Salary Floor */
+            salary_floor?: number | null;
+            /** Salary Target */
+            salary_target?: number | null;
+            /** Day Rate Floor */
+            day_rate_floor?: number | null;
+            /** Accepted Contract Types */
+            accepted_contract_types?: components["schemas"]["ContractType"][];
+            /** Must Have Tech */
+            must_have_tech?: string[];
+            /** Nice To Have Tech */
+            nice_to_have_tech?: string[];
+            /** Avoid Tech */
+            avoid_tech?: string[];
+            seniority_min?: components["schemas"]["Seniority"] | null;
+            seniority_max?: components["schemas"]["Seniority"] | null;
+            /** Excluded Companies */
+            excluded_companies?: string[];
+            /** Excluded Title Keywords */
+            excluded_title_keywords?: string[];
+            /** Excluded Phrases */
+            excluded_phrases?: string[];
+            /**
+             * Recency Half Life Days
+             * @default 7
+             */
+            recency_half_life_days: number;
+            /**
+             * Unknown Salary Score
+             * @default 0.5
+             */
+            unknown_salary_score: number;
+            /**
+             * Unknown Location Score
+             * @default 0.5
+             */
+            unknown_location_score: number;
+            weights?: components["schemas"]["ScoringWeights"];
+        };
+        /** PreferencesSaved */
+        PreferencesSaved: {
+            /** Scored */
+            scored: number;
+            /** Passed */
+            passed: number;
+        };
+        /** PreferredLocation */
+        PreferredLocation: {
+            /** Name */
+            name: string;
+            /** Latitude */
+            latitude?: number | null;
+            /** Longitude */
+            longitude?: number | null;
+            /**
+             * Max Commute Miles
+             * @default 20
+             */
+            max_commute_miles: number;
+            /** Remote Policies */
+            remote_policies?: components["schemas"]["RemotePolicy"][] | null;
+        };
+        /** PreviewResult */
+        PreviewResult: {
+            /** Total */
+            total: number;
+            /** Passed */
+            passed: number;
+        };
+        /**
+         * RemotePolicy
+         * @enum {string}
+         */
+        RemotePolicy: "onsite" | "hybrid" | "remote" | "unknown";
+        /** Salary */
+        Salary: {
+            /** Min */
+            min: number | null;
+            /** Max */
+            max: number | null;
+            period: components["schemas"]["SalaryPeriod"];
+            /** Currency */
+            currency: string | null;
+            /** Annual Min */
+            annual_min: number | null;
+            /** Annual Max */
+            annual_max: number | null;
+        };
+        /**
+         * SalaryPeriod
+         * @enum {string}
+         */
+        SalaryPeriod: "annual" | "daily" | "hourly" | "unknown";
+        /** ScoreBreakdown */
+        ScoreBreakdown: {
+            /** Total */
+            total: number;
+            /** Passed */
+            passed: boolean;
+            /** Excluded By */
+            excluded_by: string[];
+            /** Factors */
+            factors: {
+                [key: string]: components["schemas"]["Factor"];
+            };
+        };
+        /**
+         * ScoringWeights
+         * @description Relative weights (any scale). A factor with nothing configured drops out.
+         */
+        ScoringWeights: {
+            /**
+             * Tech
+             * @default 35
+             */
+            tech: number;
+            /**
+             * Salary
+             * @default 25
+             */
+            salary: number;
+            /**
+             * Commute
+             * @default 15
+             */
+            commute: number;
+            /**
+             * Recency
+             * @default 10
+             */
+            recency: number;
+            /**
+             * Remote
+             * @default 15
+             */
+            remote: number;
+        };
+        /**
+         * Seniority
+         * @description Ordered from least to most senior. Compare with `.rank`.
+         * @enum {string}
+         */
+        Seniority: "intern" | "junior" | "mid" | "senior" | "lead" | "principal" | "head";
+        /** Stats */
+        Stats: {
+            /** Total Jobs */
+            total_jobs: number;
+            /** Passing Jobs */
+            passing_jobs: number;
+            /** New Per Day */
+            new_per_day: components["schemas"]["DayCount"][];
+            /** Per Source */
+            per_source: components["schemas"]["NamedCount"][];
+            /** Status Counts */
+            status_counts: components["schemas"]["NamedCount"][];
+        };
+        /** TechSpan */
+        TechSpan: {
+            /** Tech */
+            tech: string;
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+        };
+        /** ValidationError */
+        ValidationError: {
+            /** Location */
+            loc: (string | number)[];
+            /** Message */
+            msg: string;
+            /** Error Type */
+            type: string;
+            /** Input */
+            input?: unknown;
+            /** Context */
+            ctx?: Record<string, never>;
         };
     };
     responses: never;
@@ -65,6 +630,295 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    listJobs: {
+        parameters: {
+            query?: {
+                min_score?: number | null;
+                status?: components["schemas"]["JobStatus"][] | null;
+                source?: string | null;
+                remote?: components["schemas"]["RemotePolicy"][] | null;
+                /** @description Annual GBP */
+                min_salary?: number | null;
+                /** @description Title, company, text */
+                q?: string | null;
+                include_filtered?: boolean;
+                sort?: "score" | "posted" | "salary" | "first_seen";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    updateJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preferences"];
+                };
+            };
+        };
+    };
+    putPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Preferences"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreferencesSaved"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    previewPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Preferences"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    runIngest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IngestRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestStarted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listIngestRuns: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestRuns"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getStats: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Stats"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

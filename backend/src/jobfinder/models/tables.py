@@ -79,6 +79,7 @@ class Job(SQLModel, table=True):
     # True when a hard filter excludes the job. Kept (not deleted) so the UI can explain why.
     filtered_out: bool = Field(default=False, index=True)
     status: JobStatus = Field(default=JobStatus.new, index=True)
+    notes: str = ""
 
 
 class JobListing(SQLModel, table=True):

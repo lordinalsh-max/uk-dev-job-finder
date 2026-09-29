@@ -41,6 +41,16 @@ Whole stack: `docker compose up --build`, then open http://localhost:5173.
 
 Pre-commit: `cd backend && uv run pre-commit install` (hooks: ruff, mypy, tsc, eslint).
 
+## API (FastAPI, `backend/src/jobfinder/api/`)
+
+`GET /jobs` (filters: `min_score`, `status`, `source`, `remote`, `min_salary`, `q`, `include_filtered`; `sort`; `limit`/`offset`) · `GET/PATCH /jobs/{id}` · `GET/PUT /preferences` · `POST /preferences/preview` · `POST /ingest/run` (202, background; 409 if one is running) · `GET /ingest/runs` · `GET /stats` · `GET /health`. Interactive docs: http://localhost:8000/docs.
+
+## Frontend (`frontend/src/`)
+
+- Routes: `/` is the Dashboard; `/jobs/:id` is JobDetail. Dashboard filters live in the URL query string.
+- Data access goes through hooks in `hooks/useJobs.ts` (TanStack Query) on top of the typed client. Import types from `api/types.ts`, which aliases the generated schema.
+- Tests use `mockApi()` and `renderRoute()` from `test-utils.tsx`, and Testing Library cleanup runs in `test-setup.ts`.
+
 ## Conventions
 
 - Every phase ends with pytest, ruff, mypy, eslint and tsc all clean.
@@ -84,4 +94,9 @@ Pre-commit: `cd backend && uv run pre-commit install` (hooks: ruff, mypy, tsc, e
 - **Phase 3:** A preferred location can be limited to some work patterns (`remote_policies`). For example, a few nearby towns for any pattern, and London for hybrid or unknown only. A job that no location accepts is filtered with "no preferred location takes X roles".
 - **Phase 3:** `/places` matches need the query as whole words anywhere in the name, because "Wootton Bassett" is listed as "Royal Wootton Bassett". The biggest settlement wins, so "Wootton" beats the village of Wootton Rivers.
 - **Phase 3:** Ambiguous place names prefer places within 60 miles of a preferred location. postcodes.io `/places` is fuzzy full-text search ("USA" once matched "Usan"), so results are filtered to whole-word matches.
+- **Phase 4:** Added `react-router` for routing. The CLI, API and (later) the scheduler share `pipeline/runner.ingest_sources`, and an in-process `ingest_lock` allows one ingest at a time.
+- **Phase 4:** The job detail API returns `tech_spans` (character offsets from the backend's keyword regexes), so the UI highlights exactly what was scored without duplicating the dictionary in TypeScript.
+- **Phase 4:** Adzuna listings show a text "Jobs by Adzuna" credit linked to adzuna.co.uk. Their terms describe a logo (116×23 or larger); swap it in if you ever publish this.
+- **Phase 4:** The default DB path is anchored to `backend/jobfinder.db`. The old relative `./jobfinder.db` meant the CLI and server used different files depending on the working directory.
+- **Phase 4:** "New since last visit" uses a `localStorage` timestamp. The company panel only links to a Companies House search until Phase 6.
 - **Phase 2:** SQLite migrations run with `PRAGMA foreign_keys=OFF` (in `alembic/env.py`) because batch mode rebuilds tables.
