@@ -8,6 +8,9 @@ os.environ["ENABLE_LLM"] = "false"
 os.environ["ANTHROPIC_API_KEY"] = ""
 os.environ["COMPANIES_HOUSE_API_KEY"] = ""
 os.environ["IMAP_HOST"] = ""  # never log in to the developer's real mailbox
+os.environ["REED_API_KEY"] = ""  # tests that need a source set its key themselves
+os.environ["ADZUNA_APP_ID"] = ""
+os.environ["ADZUNA_APP_KEY"] = ""
 
 import json
 from collections.abc import Iterator

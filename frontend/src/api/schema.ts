@@ -59,6 +59,98 @@ export interface paths {
         patch: operations["updateJob"];
         trace?: never;
     };
+    "/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Applications */
+        get: operations["listApplications"];
+        put?: never;
+        /**
+         * Create Application
+         * @description Put a job on the tracker (as shortlisted). Idempotent.
+         */
+        post: operations["createApplication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/applications/{application_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Application */
+        patch: operations["updateApplication"];
+        trace?: never;
+    };
+    "/jobs/{job_id}/aids": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Aids */
+        get: operations["getApplicationAids"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/jobs/{job_id}/requirement-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Requirement Checks */
+        put: operations["setRequirementChecks"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/jobs/{job_id}/cover-letter-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate Cover Letter Plan
+         * @description Optional LLM plan from your profile and this advert. Costs one LLM call (cached).
+         */
+        post: operations["generateCoverLetterPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/preferences": {
         parameters: {
             query?: never;
@@ -155,10 +247,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/features": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Features
+         * @description Which optional integrations have credentials configured (nothing is called).
+         */
+        get: operations["getFeatures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ApplicationAids */
+        ApplicationAids: {
+            /** Requirements */
+            requirements: components["schemas"]["RequirementOut"][];
+            /**
+             * Requirements Source
+             * @enum {string}
+             */
+            requirements_source: "llm" | "advert" | "none";
+            /** Pointers */
+            pointers: components["schemas"]["PointerOut"][];
+            plan: components["schemas"]["CoverLetterPlan"] | null;
+            /** Llm Available */
+            llm_available: boolean;
+            /** Profile Set */
+            profile_set: boolean;
+        };
+        /** ApplicationCreate */
+        ApplicationCreate: {
+            /** Job Id */
+            job_id: number;
+        };
+        /** ApplicationEventOut */
+        ApplicationEventOut: {
+            from_status: components["schemas"]["ApplicationStatus"] | null;
+            to_status: components["schemas"]["ApplicationStatus"];
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
+        /** ApplicationOut */
+        ApplicationOut: {
+            /** Id */
+            id: number;
+            /** Job Id */
+            job_id: number;
+            status: components["schemas"]["ApplicationStatus"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Applied At */
+            applied_at: string | null;
+            /** Cv Version */
+            cv_version: string | null;
+            /** Next Action */
+            next_action: string | null;
+            /** Next Action On */
+            next_action_on: string | null;
+            /** Events */
+            events: components["schemas"]["ApplicationEventOut"][];
+        };
+        /**
+         * ApplicationStatus
+         * @enum {string}
+         */
+        ApplicationStatus: "new" | "shortlisted" | "applied" | "interviewing" | "offer" | "rejected" | "withdrawn";
+        /** ApplicationUpdate */
+        ApplicationUpdate: {
+            status?: components["schemas"]["ApplicationStatus"] | null;
+            /** Cv Version */
+            cv_version?: string | null;
+            /** Next Action */
+            next_action?: string | null;
+            /** Next Action On */
+            next_action_on?: string | null;
+            /**
+             * Clear Next Action
+             * @description Remove the next action
+             */
+            clear_next_action?: boolean | null;
+        };
         /** CompanyOut */
         CompanyOut: {
             /** Name */
@@ -200,6 +392,20 @@ export interface components {
          * @enum {string}
          */
         ContractType: "permanent" | "contract" | "temporary" | "unknown";
+        /** CoverLetterPlan */
+        CoverLetterPlan: {
+            /** Opening */
+            opening: string;
+            /**
+             * Points
+             * @description Requirement linked to the candidate's evidence
+             */
+            points: string[];
+            /** Gaps */
+            gaps: string[];
+            /** Questions To Ask */
+            questions_to_ask: string[];
+        };
         /** DayCount */
         DayCount: {
             /**
@@ -220,6 +426,22 @@ export interface components {
             points: number;
             /** Detail */
             detail: string;
+        };
+        /** Features */
+        Features: {
+            /**
+             * Sources
+             * @description Job sources with credentials configured
+             */
+            sources: string[];
+            /** Companies House */
+            companies_house: boolean;
+            /** Llm */
+            llm: boolean;
+            /** Notifications */
+            notifications: boolean;
+            /** Scheduler */
+            scheduler: boolean;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -360,6 +582,7 @@ export interface components {
              * @description Posted by a recruitment agency, not the employer
              */
             is_agency: boolean;
+            application: components["schemas"]["ApplicationOut"] | null;
             company: components["schemas"]["CompanyOut"] | null;
             /** @description LLM-extracted facts, when enabled */
             extraction: components["schemas"]["JobExtraction"] | null;
@@ -516,6 +739,16 @@ export interface components {
             /** Count */
             count: number;
         };
+        /** PointerOut */
+        PointerOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "strength" | "gap" | "company" | "practical";
+            /** Text */
+            text: string;
+        };
         /** Preferences */
         Preferences: {
             /** Searches */
@@ -550,6 +783,11 @@ export interface components {
             excluded_title_keywords?: string[];
             /** Excluded Phrases */
             excluded_phrases?: string[];
+            /**
+             * Profile
+             * @default
+             */
+            profile: string;
             /**
              * Recency Half Life Days
              * @default 7
@@ -602,6 +840,20 @@ export interface components {
          * @enum {string}
          */
         RemotePolicy: "onsite" | "hybrid" | "remote" | "unknown";
+        /** RequirementChecks */
+        RequirementChecks: {
+            /** Checks */
+            checks: {
+                [key: string]: boolean;
+            };
+        };
+        /** RequirementOut */
+        RequirementOut: {
+            /** Text */
+            text: string;
+            /** Met */
+            met: boolean;
+        };
         /** Salary */
         Salary: {
             /** Min */
@@ -709,6 +961,11 @@ export interface components {
             llm_spent_this_month_usd: number;
             /** Llm Monthly Budget Usd */
             llm_monthly_budget_usd: number;
+            /**
+             * Application Funnel
+             * @description Applications by tracker stage, in stage order
+             */
+            application_funnel: components["schemas"]["NamedCount"][];
             /** New Per Day */
             new_per_day: components["schemas"]["DayCount"][];
             /** Per Source */
@@ -724,6 +981,11 @@ export interface components {
             start: number;
             /** End */
             end: number;
+        };
+        /** TrackerCard */
+        TrackerCard: {
+            application: components["schemas"]["ApplicationOut"];
+            job: components["schemas"]["JobSummary"];
         };
         /** ValidationError */
         ValidationError: {
@@ -862,6 +1124,191 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listApplications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackerCard"][];
+                };
+            };
+        };
+    };
+    createApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplicationCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackerCard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    updateApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplicationUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackerCard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getApplicationAids: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationAids"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    setRequirementChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequirementChecks"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationAids"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generateCoverLetterPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationAids"];
                 };
             };
             /** @description Validation Error */
@@ -1052,6 +1499,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getFeatures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Features"];
                 };
             };
         };

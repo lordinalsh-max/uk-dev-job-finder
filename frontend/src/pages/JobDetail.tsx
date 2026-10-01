@@ -3,6 +3,8 @@ import { Link, useParams } from "react-router";
 
 import type { JobDetail as Job } from "../api/types";
 import { AdzunaAttribution } from "../components/AdzunaAttribution";
+import { AidsPanel } from "../components/AidsPanel";
+import { ApplicationPanel } from "../components/ApplicationPanel";
 import { AtAGlance } from "../components/AtAGlance";
 import { CompanyPanel } from "../components/CompanyPanel";
 import { HighlightedDescription } from "../components/HighlightedDescription";
@@ -126,6 +128,16 @@ export function JobDetail() {
             ) : (
               <p className="text-sm text-slate-500">Not scored yet.</p>
             )}
+          </Panel>
+          <Panel title="Application">
+            <ApplicationPanel
+              key={job.application?.id ?? "none"}
+              jobId={job.id}
+              application={job.application}
+            />
+          </Panel>
+          <Panel title="Application aids">
+            <AidsPanel jobId={job.id} />
           </Panel>
           <Panel title="Original postings">
             <Postings job={job} />

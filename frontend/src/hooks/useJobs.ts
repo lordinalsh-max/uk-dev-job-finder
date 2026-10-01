@@ -42,6 +42,7 @@ export function useUpdateJob(id: number) {
     onSuccess: (job) => {
       queryClient.setQueryData(["job", id], job);
       void queryClient.invalidateQueries({ queryKey: ["jobs"] });
+      void queryClient.invalidateQueries({ queryKey: ["applications"] });
     },
   });
 }

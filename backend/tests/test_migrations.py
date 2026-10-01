@@ -62,6 +62,39 @@ def test_listings_migration_carries_existing_jobs(tmp_path: Path) -> None:
     engine.dispose()
 
 
+def test_tracker_migration_backfills_existing_shortlists(tmp_path: Path) -> None:
+    url = f"sqlite:///{(tmp_path / 'migrated.db').as_posix()}"
+    config = _config(url)
+    command.upgrade(config, "3f1c9a7d2b64")  # before the tracker
+    engine = create_db_engine(url)
+    with engine.begin() as connection:
+        for n, status in enumerate(["shortlisted", "applied", "new", "dismissed"], 1):
+            connection.execute(
+                text(
+                    "INSERT INTO job (source, source_id, url, title, company_name, company_key,"
+                    " remote_policy, salary_period, contract_type, ir35, tech_stack, description,"
+                    " first_seen_at, last_seen_at, status, notes, filtered_out)"
+                    f" VALUES ('reed', '{n}', 'u', 'Dev', 'Acme', 'acme', 'unknown', 'unknown',"
+                    " 'unknown', 'unknown', '[]', '', '2026-09-01 00:00:00',"
+                    f" '2026-09-02 00:00:00', '{status}', '', 0)"
+                )
+            )
+
+    command.upgrade(config, "head")
+    with engine.connect() as connection:
+        apps = connection.execute(
+            text("SELECT job_id, status, applied_at FROM application ORDER BY job_id")
+        ).all()
+        events = connection.execute(text("SELECT COUNT(*) FROM applicationevent")).scalar_one()
+    engine.dispose()
+
+    assert [tuple(row) for row in apps] == [
+        (1, "shortlisted", None),
+        (2, "applied", "2026-09-02 00:00:00"),  # copied verbatim from job.last_seen_at
+    ]
+    assert events == 2
+
+
 def test_downgrade_to_base(tmp_path: Path) -> None:
     config = _config(f"sqlite:///{(tmp_path / 'migrated.db').as_posix()}")
     command.upgrade(config, "head")

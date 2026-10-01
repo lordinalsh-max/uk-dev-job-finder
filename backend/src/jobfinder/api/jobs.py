@@ -5,10 +5,12 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import func, or_
-from sqlmodel import col, select
+from sqlmodel import Session, col, select
 
 from jobfinder.api.deps import SessionDep
 from jobfinder.api.schemas import (
+    ApplicationEventOut,
+    ApplicationOut,
     CompanyOut,
     JobDetail,
     JobPage,
@@ -21,10 +23,20 @@ from jobfinder.api.schemas import (
     SicCode,
     TechSpan,
 )
+from jobfinder.applications.workflow import application_for, set_job_status
 from jobfinder.enrichment.companies_house import SIC_DESCRIPTIONS
 from jobfinder.enrichment.keywords import tech_spans
 from jobfinder.enrichment.schemas import JobExtraction
-from jobfinder.models import Company, Job, JobListing, JobStatus, RemotePolicy, Seniority
+from jobfinder.models import (
+    Application,
+    ApplicationEvent,
+    Company,
+    Job,
+    JobListing,
+    JobStatus,
+    RemotePolicy,
+    Seniority,
+)
 from jobfinder.pipeline.ingest import utcnow
 
 router = APIRouter(tags=["jobs"])
@@ -112,14 +124,50 @@ def _listings(session: SessionDep, job_ids: Sequence[int]) -> dict[int, list[Job
     return grouped
 
 
+def job_summary(session: Session, job: Job) -> JobSummary:
+    assert job.id is not None
+    listings = _listings(session, [job.id])[job.id]
+    return JobSummary(
+        **_summary_fields(
+            job, [li.source for li in listings], job.company_id in _agencies(session, [job])
+        )
+    )
+
+
+def application_out(session: Session, app: Application) -> ApplicationOut:
+    assert app.id is not None
+    events = session.exec(
+        select(ApplicationEvent)
+        .where(col(ApplicationEvent.application_id) == app.id)
+        .order_by(col(ApplicationEvent.at), col(ApplicationEvent.id))
+    ).all()
+    return ApplicationOut(
+        id=app.id,
+        job_id=app.job_id,
+        status=app.status,
+        created_at=app.created_at,
+        updated_at=app.updated_at,
+        applied_at=app.applied_at,
+        cv_version=app.cv_version,
+        next_action=app.next_action,
+        next_action_on=app.next_action_on,
+        events=[
+            ApplicationEventOut(from_status=e.from_status, to_status=e.to_status, at=e.at)
+            for e in events
+        ],
+    )
+
+
 def _detail(session: SessionDep, job: Job) -> JobDetail:
     assert job.id is not None
     listings = _listings(session, [job.id])[job.id]
     company = session.get(Company, job.company_id) if job.company_id else None
+    app = application_for(session, job)
     return JobDetail(
         **_summary_fields(
             job, [listing.source for listing in listings], bool(company and company.is_recruiter)
         ),
+        application=application_out(session, app) if app else None,
         company=_company_out(company, utcnow().date()) if company else None,
         extraction=(
             JobExtraction.model_validate(job.llm_extraction) if job.llm_extraction else None
@@ -231,7 +279,7 @@ def update_job(job_id: int, update: JobUpdate, session: SessionDep) -> JobDetail
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
     if update.status is not None:
-        job.status = update.status
+        set_job_status(session, job, update.status, utcnow())
     if update.notes is not None:
         job.notes = update.notes
     session.add(job)

@@ -96,6 +96,7 @@ export function makeJobDetail(overrides: Partial<JobDetail> = {}): JobDetail {
   const description = "Python and AWS. Some PHP.";
   return {
     ...makeJob(),
+    application: null,
     company: null,
     extraction: null,
     description,

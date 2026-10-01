@@ -309,3 +309,98 @@ def test_job_detail_includes_tech_spans(client: TestClient, seeded: Session) -> 
         ("AWS", "AWS"),
         ("PostgreSQL", "PostgreSQL"),
     ]
+
+
+# --- Tracker and aids (Phase 8) -------------------------------------------------------------
+
+
+def test_dashboard_shortlist_puts_job_on_tracker(client: TestClient, seeded: Session) -> None:
+    client.patch("/jobs/1", json={"status": "shortlisted"})
+
+    cards = client.get("/applications").json()
+    assert [(c["job"]["id"], c["application"]["status"]) for c in cards] == [(1, "shortlisted")]
+    assert client.get("/jobs/1").json()["application"]["status"] == "shortlisted"
+
+    client.patch("/jobs/1", json={"status": "new"})
+    assert client.get("/applications").json() == []
+
+
+def test_tracker_workflow(client: TestClient, seeded: Session) -> None:
+    created = client.post("/applications", json={"job_id": 2})
+    assert created.status_code == 201
+    app_id = created.json()["application"]["id"]
+    assert client.post("/applications", json={"job_id": 2}).json()["application"]["id"] == app_id
+
+    moved = client.patch(
+        f"/applications/{app_id}",
+        json={
+            "status": "applied",
+            "cv_version": "cv-python-v3",
+            "next_action": "Chase recruiter",
+            "next_action_on": "2026-10-08",
+        },
+    ).json()
+    app = moved["application"]
+    assert (app["status"], app["cv_version"], app["next_action"], app["next_action_on"]) == (
+        "applied",
+        "cv-python-v3",
+        "Chase recruiter",
+        "2026-10-08",
+    )
+    assert app["applied_at"] is not None
+    assert [e["to_status"] for e in app["events"]] == ["shortlisted", "applied"]
+    assert moved["job"]["status"] == "applied"
+
+    cleared = client.patch(f"/applications/{app_id}", json={"clear_next_action": True}).json()
+    assert cleared["application"]["next_action"] is None
+
+    assert client.patch(f"/applications/{app_id}", json={"status": "new"}).status_code == 422
+    assert client.patch("/applications/999", json={"status": "offer"}).status_code == 404
+    assert client.post("/applications", json={"job_id": 999}).status_code == 404
+
+    funnel = {s["name"]: s["count"] for s in client.get("/stats").json()["application_funnel"]}
+    assert funnel == {
+        "shortlisted": 0,
+        "applied": 1,
+        "interviewing": 0,
+        "offer": 0,
+        "rejected": 0,
+        "withdrawn": 0,
+    }
+
+
+def test_aids_and_requirement_checks(client: TestClient, seeded: Session) -> None:
+    job = seeded.get(Job, 1)
+    assert job is not None
+    job.description = "What you'll need:\n• 5+ years of Python\n• AWS experience"
+    seeded.add(job)
+    seeded.commit()
+
+    aids = client.get("/jobs/1/aids").json()
+    assert aids["requirements_source"] == "advert"
+    assert [r["text"] for r in aids["requirements"]] == ["5+ years of Python", "AWS experience"]
+    assert (aids["llm_available"], aids["profile_set"], aids["plan"]) == (False, False, None)
+
+    ticked = client.put(
+        "/jobs/1/requirement-checks", json={"checks": {"5+ years of Python": True}}
+    ).json()
+    assert [r["met"] for r in ticked["requirements"]] == [True, False]
+    assert any(p["kind"] == "gap" and "AWS experience" in p["text"] for p in ticked["pointers"])
+
+
+def test_cover_letter_plan_needs_llm(client: TestClient, seeded: Session) -> None:
+    response = client.post("/jobs/1/cover-letter-plan")
+    assert response.status_code == 409
+    assert "ENABLE_LLM" in response.json()["detail"]
+
+
+def test_features_reports_configuration_without_calling_anything(client: TestClient) -> None:
+    features = client.get("/features").json()
+    # conftest blanks every key, so nothing is configured.
+    assert features == {
+        "sources": [],
+        "companies_house": False,
+        "llm": False,
+        "notifications": False,
+        "scheduler": False,
+    }

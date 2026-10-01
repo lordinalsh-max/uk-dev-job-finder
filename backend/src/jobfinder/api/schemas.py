@@ -5,8 +5,10 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from jobfinder.applications.aids import CoverLetterPlan
 from jobfinder.enrichment.schemas import JobExtraction
 from jobfinder.models import (
+    ApplicationStatus,
     ContractType,
     IngestStatus,
     IR35Status,
@@ -104,7 +106,76 @@ class CompanyOut(BaseModel):
     summary: str | None
 
 
+class ApplicationEventOut(BaseModel):
+    from_status: ApplicationStatus | None
+    to_status: ApplicationStatus
+    at: datetime
+
+
+class ApplicationOut(BaseModel):
+    id: int
+    job_id: int
+    status: ApplicationStatus
+    created_at: datetime
+    updated_at: datetime
+    applied_at: datetime | None
+    cv_version: str | None
+    next_action: str | None
+    next_action_on: date | None
+    events: list[ApplicationEventOut]
+
+
+class TrackerCard(BaseModel):
+    application: ApplicationOut
+    job: JobSummary
+
+
+class ApplicationCreate(BaseModel):
+    job_id: int
+
+
+class ApplicationUpdate(BaseModel):
+    status: ApplicationStatus | None = None
+    cv_version: str | None = Field(default=None, max_length=200)
+    next_action: str | None = Field(default=None, max_length=300)
+    next_action_on: date | None = None
+    # Defaults to None, not False: openapi-typescript makes fields with non-null defaults required.
+    clear_next_action: bool | None = Field(default=None, description="Remove the next action")
+
+
+class RequirementOut(BaseModel):
+    text: str
+    met: bool
+
+
+class PointerOut(BaseModel):
+    kind: Literal["strength", "gap", "company", "practical"]
+    text: str
+
+
+class ApplicationAids(BaseModel):
+    requirements: list[RequirementOut]
+    requirements_source: Literal["llm", "advert", "none"]
+    pointers: list[PointerOut]
+    plan: CoverLetterPlan | None
+    llm_available: bool
+    profile_set: bool
+
+
+class RequirementChecks(BaseModel):
+    checks: dict[str, bool]
+
+
+class Features(BaseModel):
+    sources: list[str] = Field(description="Job sources with credentials configured")
+    companies_house: bool
+    llm: bool
+    notifications: bool
+    scheduler: bool
+
+
 class JobDetail(JobSummary):
+    application: ApplicationOut | None
     company: CompanyOut | None
     extraction: JobExtraction | None = Field(description="LLM-extracted facts, when enabled")
     description: str
@@ -188,6 +259,9 @@ class Stats(BaseModel):
     passing_jobs: int
     llm_spent_this_month_usd: float
     llm_monthly_budget_usd: float
+    application_funnel: list[NamedCount] = Field(
+        description="Applications by tracker stage, in stage order"
+    )
     new_per_day: list[DayCount]
     per_source: list[NamedCount]
     status_counts: list[NamedCount]

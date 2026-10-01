@@ -33,6 +33,10 @@ def _secret(value: object) -> str | None:
     return raw or None
 
 
+def llm_configured(settings: Settings) -> bool:
+    return settings.enable_llm and _secret(settings.anthropic_api_key) is not None
+
+
 def build_llm_client(settings: Settings) -> LlmClient | None:
     key = _secret(settings.anthropic_api_key)
     if not settings.enable_llm or key is None:

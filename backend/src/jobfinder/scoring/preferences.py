@@ -95,6 +95,10 @@ class Preferences(BaseModel):
     # Matched anywhere in title or description, e.g. "SC clearance", "security clearance".
     excluded_phrases: list[str] = Field(default_factory=list)
 
+    # A few paragraphs about you (experience, highlights, what you want next). Only used
+    # for the optional LLM cover-letter plan; never sent anywhere else.
+    profile: str = Field(default="", max_length=8000)
+
     recency_half_life_days: float = Field(default=7, gt=0)
     unknown_salary_score: float = Field(default=0.5, ge=0, le=1)
     unknown_location_score: float = Field(default=0.5, ge=0, le=1)

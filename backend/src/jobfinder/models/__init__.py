@@ -12,6 +12,7 @@ from jobfinder.models.enums import (
 )
 from jobfinder.models.tables import (
     Application,
+    ApplicationEvent,
     Company,
     GeoCache,
     IngestRun,
@@ -24,6 +25,7 @@ from jobfinder.models.tables import (
 
 __all__ = [
     "Application",
+    "ApplicationEvent",
     "ApplicationStatus",
     "Company",
     "ContractType",

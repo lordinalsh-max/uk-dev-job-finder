@@ -104,6 +104,11 @@ class Job(SQLModel, table=True):
     llm_extraction: dict[str, Any] | None = Field(default=None, sa_type=JSON)
     llm_input_hash: str | None = None
 
+    # Application aids: which requirements you meet (requirement text -> ticked), and an
+    # optional LLM cover-letter plan (applications.aids.CoverLetterPlan as JSON).
+    requirement_checks: dict[str, bool] = Field(default_factory=dict, sa_type=JSON)
+    cover_letter_plan: dict[str, Any] | None = Field(default=None, sa_type=JSON)
+
 
 class JobListing(SQLModel, table=True):
     """One source's posting of a Job. Duplicates across boards share a job_id."""
@@ -170,14 +175,30 @@ class UserPreferences(SQLModel, table=True):
 
 
 class Application(SQLModel, table=True):
+    """Your progress on one job, shown on the tracker. Notes live on the Job (Job.notes).
+
+    Created when a job is shortlisted or marked applied; see applications.workflow.
+    """
+
     id: int | None = Field(default=None, primary_key=True)
     job_id: int = Field(foreign_key="job.id", unique=True)
-    status: ApplicationStatus = ApplicationStatus.new
+    status: ApplicationStatus = ApplicationStatus.shortlisted
     created_at: datetime = Field(sa_type=UTCDateTime)
     updated_at: datetime = Field(sa_type=UTCDateTime)
     applied_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
     cv_version: str | None = None
-    notes: str = ""
+    next_action: str | None = None  # e.g. "Chase recruiter", "Prepare system design"
+    next_action_on: date | None = None
+
+
+class ApplicationEvent(SQLModel, table=True):
+    """Each status change, for the timeline and the funnel."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    application_id: int = Field(foreign_key="application.id", index=True)
+    from_status: ApplicationStatus | None = None
+    to_status: ApplicationStatus
+    at: datetime = Field(sa_type=UTCDateTime)
 
 
 class IngestRun(SQLModel, table=True):
