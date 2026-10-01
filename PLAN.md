@@ -149,8 +149,13 @@ Add the IMAP/Gmail adapter that parses LinkedIn and Indeed alert emails, with pa
 **Phase 8: Tracker and application aids**
 Add the application status workflow, the Kanban page, and the requirements checklist and cover-letter pointers.
 
-**Phase 9: Hardening**
-Structured logging, a view showing each source's health, DB backups, the Playwright smoke test, and a README with setup steps for each API key.
+**Phase 9: Preferences page and hardening**
+- **Preferences page** (§9), so `preferences.json` no longer needs hand-editing:
+  - A form for every scoring input: locations with work patterns, salary and day-rate floors, tech must-have / nice-to-have / avoid, seniority, exclusions, weights and saved searches.
+  - A large **profile** editor (the candidate background that drives the tailored cover-letter plan), with a character count against the 8000 limit and a note on what to include.
+  - A live preview of how many current jobs pass before saving (`POST /preferences/preview`). Saving geocodes locations and rescores, as `preferences load` does.
+  - Import from and export to `preferences.json`, so the file and the DB stay interchangeable.
+- Structured logging, a view showing each source's health, DB backups, the Playwright smoke test, and a README with setup steps for each API key.
 
 ## 11. Config and secrets (`.env`)
 
