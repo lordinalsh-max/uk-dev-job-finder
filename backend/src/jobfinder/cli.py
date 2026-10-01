@@ -13,6 +13,7 @@ import asyncio
 import json
 import sys
 from collections.abc import Sequence
+from datetime import timedelta
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -32,7 +33,9 @@ from jobfinder.pipeline.runner import IngestSummary, http_client, ingest_lock, i
 from jobfinder.scheduler import scheduled_ingest
 from jobfinder.scoring.apply import RescoreResult, rescore_jobs, update_preferences
 from jobfinder.scoring.preferences import Preferences, SavedSearch, load_preferences
-from jobfinder.sources.registry import SOURCE_NAMES
+from jobfinder.sources.base import SourceError
+from jobfinder.sources.email_alerts import parse_email
+from jobfinder.sources.registry import SOURCE_NAMES, SourceNotConfiguredError, build_mailbox
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -77,6 +80,17 @@ def _build_parser() -> argparse.ArgumentParser:
     notify = commands.add_parser("notify", help="send pending match notifications now (ntfy)")
     notify.add_argument("--test", action="store_true", help="send a test message only")
 
+    check = commands.add_parser(
+        "email-check",
+        help="read recent alert emails and show what the parsers find (nothing is stored)",
+    )
+    check.add_argument("--days", type=int, default=7)
+    check.add_argument(
+        "--save",
+        type=Path,
+        help="also save the raw .eml files to this folder (they contain personal data)",
+    )
+
     commands.add_parser(
         "scheduled-run",
         help="run one scheduler cycle now: saved searches, backoff and notifications",
@@ -114,6 +128,41 @@ async def _enrich(engine: Engine) -> int:
             summary = await enrich_all(session, client, get_settings(), utcnow())
             _print_enrichment(summary)
             _print_rescore(rescore_jobs(session, prefs, utcnow()))
+    return 0
+
+
+def _email_check(days: int, save: Path | None) -> int:
+    try:
+        mailbox = build_mailbox(get_settings())
+    except SourceNotConfiguredError as exc:
+        print(f"{exc}. Add the IMAP_* settings to .env.", file=sys.stderr)
+        return 2
+    try:
+        raw_messages = asyncio.run(mailbox.fetch_since(utcnow().date() - timedelta(days=days)))
+    except SourceError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+    print(f"{len(raw_messages)} message(s) in the last {days} days")
+    for number, raw in enumerate(raw_messages, 1):
+        parsed = parse_email(raw)
+        board = parsed.board or "not an alert"
+        print(
+            f"\n[{board}] {parsed.received_at:%Y-%m-%d %H:%M} {parsed.subject!r}: "
+            f"{len(parsed.jobs)} job(s)"
+        )
+        for job in parsed.jobs:
+            where = f" | {job.location}" if job.location else ""
+            extra = f" | {job.snippet}" if job.snippet else ""
+            print(f"  {job.title} | {job.company}{where}{extra}\n    {job.url}")
+        if save is not None:
+            save.mkdir(parents=True, exist_ok=True)
+            (save / f"{number:03d}-{parsed.board or 'other'}.eml").write_bytes(raw)
+    if save is not None:
+        print(
+            f"\nsaved raw emails to {save}: they contain your name and address, so redact "
+            "before committing any as test fixtures"
+        )
     return 0
 
 
@@ -268,6 +317,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "ingest":
         return asyncio.run(_ingest(args, engine))
+    if args.command == "email-check":
+        return _email_check(args.days, args.save)
     if args.command == "enrich":
         return asyncio.run(_enrich(engine))
     if args.command == "notify":

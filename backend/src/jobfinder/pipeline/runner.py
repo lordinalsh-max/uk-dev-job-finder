@@ -24,6 +24,8 @@ logger = logging.getLogger(__name__)
 
 USER_AGENT = f"jobfinder/{__version__} (personal job search)"
 MAX_BACKOFF = timedelta(hours=24)
+# Window key for sources whose content isn't driven by our searches (alert emails).
+ALERTS_SEARCH = SavedSearch(name="alerts", keywords="alerts")
 
 # One ingest at a time per process: runs share the SQLite DB and the sources' rate limits.
 ingest_lock = asyncio.Lock()
@@ -131,7 +133,9 @@ async def ingest_sources(
                 outcomes.append(SourceOutcome(name, None, None, None, error=message))
                 continue
 
-        for search in searches:
+        # Sources that ignore the query (email alerts) run once, not once per saved search.
+        source_searches = searches if getattr(source, "uses_query", True) else [ALERTS_SEARCH]
+        for search in source_searches:
             if search.sources is not None and name not in search.sources:
                 continue
             query = SearchQuery(

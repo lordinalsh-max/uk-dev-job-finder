@@ -4,9 +4,10 @@ from pydantic import SecretStr
 from jobfinder.core.config import Settings
 from jobfinder.sources.adzuna import AdzunaSource
 from jobfinder.sources.base import JobSource
+from jobfinder.sources.email_source import EmailAlertSource, ImapMailbox
 from jobfinder.sources.reed import ReedSource
 
-SOURCE_NAMES = ("reed", "adzuna")
+SOURCE_NAMES = ("reed", "adzuna", "email")
 
 
 class SourceNotConfiguredError(Exception):
@@ -30,4 +31,16 @@ def build_source(name: str, settings: Settings, client: httpx.AsyncClient) -> Jo
             _require(settings.adzuna_app_key, "ADZUNA_APP_KEY"),
             client,
         )
+    if name == "email":
+        return EmailAlertSource(build_mailbox(settings))
     raise ValueError(f"unknown source {name!r}; expected one of {SOURCE_NAMES}")
+
+
+def build_mailbox(settings: Settings) -> ImapMailbox:
+    return ImapMailbox(
+        _require(settings.imap_host, "IMAP_HOST"),
+        settings.imap_port,
+        _require(settings.imap_user, "IMAP_USER"),
+        _require(settings.imap_password, "IMAP_PASSWORD"),
+        settings.imap_folder,
+    )

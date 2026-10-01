@@ -229,3 +229,9 @@ def test_dedupe_hash_ignores_cosmetic_differences() -> None:
     c = dedupe_hash("Senior Python Developer", "Acme Fintech Ltd", "Manchester")
     assert a == b
     assert a != c
+
+
+def test_slash_year_is_annual() -> None:
+    parsed = parse_salary_text("£70K-£80K / year")
+    assert parsed is not None
+    assert (parsed.min, parsed.max, parsed.period) == (70_000, 80_000, SalaryPeriod.annual)

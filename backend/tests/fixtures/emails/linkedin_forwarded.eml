@@ -1,0 +1,42 @@
+From: Jo Bloggs <jo@example.com>
+To: jo.alerts@example.com
+Subject: Fw: "Full-time Software": Acme - Java Developer posted on 9/13/26
+Date: Thu, 01 Oct 2026 12:29:00 +0100
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="fw1"
+
+--fw1
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+
+________________________________
+From: LinkedIn Job Alerts <jobalerts-noreply@linkedin.com>
+Sent: 30 September 2026 08:00
+To: jo@example.com
+Subject: "Full-time Software": Acme - Java Developer posted on 9/13/26
+
+Java Developer
+Acme
+London (Hybrid)
+
+--fw1
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+<html><body>
+<div><b>From:</b> LinkedIn Job Alerts &lt;jobalerts-noreply@linkedin.com&gt;<br><b>Sent:</b> 30 September 2026 08:00</div>
+<table>
+<tr><td><a href="https://www.linkedin.com/comm/jobs/view/4371318384/?trackingId=sV5Q%3D%3D&amp;refId=Rz%3D%3D"><img alt="Acme"></a>
+<a href="https://www.linkedin.com/comm/jobs/view/4371318384/?trackingId=sV5Q%3D%3D&amp;refId=Rz%3D%3D">Java Developer</a>
+<p>Acme &middot; London (Hybrid)</p><p>Actively recruiting</p></td></tr>
+<tr><td><a href="https://www.linkedin.com/comm/jobs/view/4410992944/?trackingId=x">.NET Engineer</a>
+<p>Trainline &middot; London (Hybrid)</p><p>1 company alum</p></td></tr>
+<tr><td><a href="https://www.linkedin.com/comm/jobs/view/4464769610/?trackingId=y">Back End Developer</a>
+<p>RevTech &middot; London Area, United Kingdom (Hybrid)</p><p>&pound;70K-&pound;80K / year</p><p>Easy Apply</p></td></tr>
+</table>
+<a href="https://www.linkedin.com/comm/jobs/search?keywords=software">See all jobs</a>
+<p>This email was intended for Jo Bloggs (Developer at Example Ltd)</p>
+</body></html>
+
+--fw1--

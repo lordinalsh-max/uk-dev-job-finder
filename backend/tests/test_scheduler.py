@@ -236,3 +236,15 @@ async def test_notify_after_run_sends_matches(session: Session) -> None:
     assert [n.title for n in notifier.sent] == ["1 new job match"]
     job = session.exec(select(Job)).one()
     assert job.notified_at is not None
+
+
+@pytest.mark.anyio
+async def test_query_less_sources_run_once_per_cycle(
+    session: Session, source: RecordingSource
+) -> None:
+    source.uses_query = False  # type: ignore[attr-defined]
+
+    summary = await _ingest(session, now=lambda: T0)
+
+    assert [o.search for o in summary.outcomes] == ["alerts"]
+    assert len(source.calls) == 1

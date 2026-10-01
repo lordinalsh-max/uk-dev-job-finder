@@ -72,7 +72,7 @@ _PERIOD_WORDS = [
     (re.compile(r"per\s+day|/\s?day|\bp/?d\b|a\s+day|daily|day\s+rate", re.I), SalaryPeriod.daily),
     (re.compile(r"per\s+hour|/\s?h(?:ou)?r|\bp/?h\b|an\s+hour|hourly", re.I), SalaryPeriod.hourly),
     (
-        re.compile(r"per\s+annum|\bp\.?a\.?\b|a\s+year|per\s+year|/\s?yr|annual", re.I),
+        re.compile(r"per\s+annum|\bp\.?a\.?\b|a\s+year|per\s+year|/\s?(?:yr|year)\b|annual", re.I),
         SalaryPeriod.annual,
     ),
 ]

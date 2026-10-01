@@ -33,7 +33,9 @@ class Settings(BaseSettings):
     companies_house_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
 
+    # Job-alert emails (LinkedIn, Indeed). Gmail: imap.gmail.com plus an app password.
     imap_host: str | None = None
+    imap_port: int = 993
     imap_user: str | None = None
     imap_password: SecretStr | None = None
     imap_folder: str = "JobAlerts"

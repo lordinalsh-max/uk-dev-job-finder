@@ -7,6 +7,7 @@ os.environ["NTFY_TOPIC"] = ""
 os.environ["ENABLE_LLM"] = "false"
 os.environ["ANTHROPIC_API_KEY"] = ""
 os.environ["COMPANIES_HOUSE_API_KEY"] = ""
+os.environ["IMAP_HOST"] = ""  # never log in to the developer's real mailbox
 
 import json
 from collections.abc import Iterator

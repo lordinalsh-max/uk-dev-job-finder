@@ -14,7 +14,12 @@ import { StatusActions } from "../components/StatusActions";
 import { useJob, useTechPreferences } from "../hooks/useJobs";
 import { capitalise, formatAge } from "../lib/format";
 
-const SOURCE_NAMES: Record<string, string> = { reed: "Reed", adzuna: "Adzuna" };
+const SOURCE_NAMES: Record<string, string> = {
+  reed: "Reed",
+  adzuna: "Adzuna",
+  linkedin: "LinkedIn",
+  indeed: "Indeed",
+};
 
 function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (

@@ -1,0 +1,43 @@
+From: LinkedIn Job Alerts <jobalerts-noreply@linkedin.com>
+To: Jo Bloggs <jo@example.com>
+Subject: "python developer": Acme Fintech - Senior Python Developer and more
+Date: Tue, 29 Sep 2026 07:30:00 +0100
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="b1"
+
+--b1
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Your job alert for python developer
+
+Senior Python Developer
+Acme Fintech
+London, England, United Kingdom
+View job: https://www.linkedin.com/comm/jobs/view/4012345678/?trackingId=abc
+
+--b1
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+<html><head><style>.card { color: #000; }</style><title>LinkedIn</title></head><body>
+<p>Your job alert for <b>python developer</b> in United Kingdom</p>
+<table>
+<tr><td><a href="https://www.linkedin.com/comm/jobs/view/4012345678/?trackingId=abc%3D%3D&amp;refId=xyz&amp;lipi=urn%3Ali%3Apage"><img src="https://media.licdn.com/logo.png" alt="Acme Fintech logo"></a></td>
+<td><a href="https://www.linkedin.com/comm/jobs/view/4012345678/?trackingId=abc%3D%3D&amp;refId=xyz">Senior Python Developer</a>
+<p>Acme Fintech &middot; London, England, United Kingdom (Hybrid)</p>
+<p>Actively recruiting</p>
+<p>Easy Apply</p></td></tr>
+<tr><td><a href="https://www.linkedin.com/comm/jobs/view/4087654321/?trackingId=def">Backend Engineer (Python)</a>
+<p>Paylane &middot; Marlborough, England, United Kingdom (On-site)</p>
+<p>3 connections</p></td></tr>
+<tr><td><a href="https://www.linkedin.com/comm/jobs/view/python-engineer-at-globex-4011111111/?trk=eml-jserp">Python Engineer</a>
+<p>Globex</p><p>United Kingdom (Remote)</p>
+<p>Be an early applicant</p></td></tr>
+</table>
+<a href="https://www.linkedin.com/comm/jobs/search?keywords=python%20developer">See all jobs</a>
+<p>You are receiving Job Alert emails. Jo Bloggs, Swindon.</p>
+<a href="https://www.linkedin.com/comm/psettings/email-unsubscribe?lipi=x">Unsubscribe</a>
+</body></html>
+
+--b1--
