@@ -192,6 +192,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/preferences/tech": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tech Names
+         * @description Tech names the scorer recognises (aliases such as "k8s" are accepted too).
+         */
+        get: operations["listTechNames"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/preferences/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validate Preferences
+         * @description Check a preferences document (e.g. an imported preferences.json) and return it with
+         *     defaults filled in and tech aliases normalised. Nothing is saved or geocoded.
+         */
+        post: operations["validatePreferences"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ingest/run": {
         parameters: {
             query?: never;
@@ -259,6 +300,23 @@ export interface paths {
          * @description Which optional integrations have credentials configured (nothing is called).
          */
         get: operations["getFeatures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get System Status */
+        get: operations["getSystemStatus"];
         put?: never;
         post?: never;
         delete?: never;
@@ -350,6 +408,43 @@ export interface components {
              * @description Remove the next action
              */
             clear_next_action?: boolean | null;
+        };
+        /** BackupHealth */
+        BackupHealth: {
+            /** Directory */
+            directory: string;
+            /**
+             * Automatic
+             * @description Taken by the scheduler (needs it enabled)
+             */
+            automatic: boolean;
+            /** Interval Hours */
+            interval_hours: number;
+            /** Keep */
+            keep: number;
+            /** Count */
+            count: number;
+            /** Latest At */
+            latest_at: string | null;
+            /** Latest Size Bytes */
+            latest_size_bytes: number | null;
+        };
+        /** CompaniesHouseHealth */
+        CompaniesHouseHealth: {
+            /** Configured */
+            configured: boolean;
+            /** Key Warning */
+            key_warning: string | null;
+            /** Matched */
+            matched: number;
+            /** Not Found */
+            not_found: number;
+            /** Errors */
+            errors: number;
+            /** Pending */
+            pending: number;
+            /** Last Lookup At */
+            last_lookup_at: string | null;
         };
         /** CompanyOut */
         CompanyOut: {
@@ -732,6 +827,21 @@ export interface components {
              */
             last_seen_at: string;
         };
+        /** LlmHealth */
+        LlmHealth: {
+            /** Configured */
+            configured: boolean;
+            /** Model */
+            model: string;
+            /** Spent This Month Usd */
+            spent_this_month_usd: number;
+            /** Monthly Budget Usd */
+            monthly_budget_usd: number;
+            /** Calls This Month */
+            calls_this_month: number;
+            /** Failed Calls This Month */
+            failed_calls_this_month: number;
+        };
         /** NamedCount */
         NamedCount: {
             /** Name */
@@ -811,6 +921,11 @@ export interface components {
             scored: number;
             /** Passed */
             passed: number;
+            /**
+             * Unknown Tech
+             * @description Tech names the keyword dictionary doesn't know
+             */
+            unknown_tech: string[];
         };
         /** PreferredLocation */
         PreferredLocation: {
@@ -834,6 +949,16 @@ export interface components {
             total: number;
             /** Passed */
             passed: number;
+            /**
+             * Currently Passing
+             * @description Jobs passing the saved preferences
+             */
+            currently_passing: number;
+            /**
+             * Unknown Tech
+             * @description Tech names the keyword dictionary doesn't know
+             */
+            unknown_tech: string[];
         };
         /**
          * RemotePolicy
@@ -894,6 +1019,15 @@ export interface components {
              */
             sources?: string[] | null;
         };
+        /** SchedulerHealth */
+        SchedulerHealth: {
+            /** Enabled */
+            enabled: boolean;
+            /** Interval Hours */
+            interval_hours: number;
+            /** Next Run */
+            next_run: string | null;
+        };
         /** ScoreBreakdown */
         ScoreBreakdown: {
             /** Total */
@@ -951,6 +1085,46 @@ export interface components {
             /** Description */
             description: string | null;
         };
+        /** SourceHealth */
+        SourceHealth: {
+            /** Name */
+            name: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ok" | "failing" | "backing_off" | "never_run" | "not_configured";
+            /**
+             * Problem
+             * @description Why it can't run, e.g. a missing setting
+             */
+            problem: string | null;
+            /** Last Run At */
+            last_run_at: string | null;
+            last_status: components["schemas"]["IngestStatus"] | null;
+            /**
+             * Last Error
+             * @description Error from the latest failed run in the streak
+             */
+            last_error: string | null;
+            /** Last Success At */
+            last_success_at: string | null;
+            /** Consecutive Failures */
+            consecutive_failures: number;
+            /**
+             * Backoff Until
+             * @description Scheduler skips it until then
+             */
+            backoff_until: string | null;
+            /** Runs 7D */
+            runs_7d: number;
+            /** Failed 7D */
+            failed_7d: number;
+            /** Fetched 7D */
+            fetched_7d: number;
+            /** New 7D */
+            new_7d: number;
+        };
         /** Stats */
         Stats: {
             /** Total Jobs */
@@ -972,6 +1146,25 @@ export interface components {
             per_source: components["schemas"]["NamedCount"][];
             /** Status Counts */
             status_counts: components["schemas"]["NamedCount"][];
+        };
+        /** SystemStatus */
+        SystemStatus: {
+            /** Sources */
+            sources: components["schemas"]["SourceHealth"][];
+            companies_house: components["schemas"]["CompaniesHouseHealth"];
+            llm: components["schemas"]["LlmHealth"];
+            /** Notifications */
+            notifications: boolean;
+            scheduler: components["schemas"]["SchedulerHealth"];
+            backups: components["schemas"]["BackupHealth"];
+        };
+        /** TechNames */
+        TechNames: {
+            /**
+             * Names
+             * @description Canonical tech names the scorer recognises
+             */
+            names: string[];
         };
         /** TechSpan */
         TechSpan: {
@@ -1408,6 +1601,59 @@ export interface operations {
             };
         };
     };
+    listTechNames: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TechNames"];
+                };
+            };
+        };
+    };
+    validatePreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Preferences"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preferences"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     runIngest: {
         parameters: {
             query?: never;
@@ -1519,6 +1765,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Features"];
+                };
+            };
+        };
+    };
+    getSystemStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemStatus"];
                 };
             };
         };

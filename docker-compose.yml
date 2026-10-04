@@ -6,6 +6,7 @@ services:
         required: false
     environment:
       DATABASE_URL: sqlite:////data/jobfinder.db
+      BACKUP_DIR: /data/backups
     volumes:
       - backend-data:/data
     ports:

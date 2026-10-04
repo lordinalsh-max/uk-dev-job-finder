@@ -1,4 +1,5 @@
-"""Periodic ingest (APScheduler 3.x, in the API process) plus notifications afterwards."""
+"""Periodic ingest (APScheduler 3.x, in the API process) plus notifications afterwards,
+and periodic database backups."""
 
 import logging
 from datetime import UTC, datetime, timedelta
@@ -7,6 +8,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler  # type: ignore[impo
 from apscheduler.triggers.interval import IntervalTrigger  # type: ignore[import-untyped]
 from sqlmodel import Session, col, select
 
+from jobfinder.core.backup import backup_database, list_backups
 from jobfinder.core.config import Settings, get_settings
 from jobfinder.core.db import get_engine
 from jobfinder.models import IngestRun
@@ -30,6 +32,7 @@ from jobfinder.sources.registry import SOURCE_NAMES
 logger = logging.getLogger(__name__)
 
 JOB_ID = "scheduled-ingest"
+BACKUP_JOB_ID = "scheduled-backup"
 ALERT_AFTER_FAILURES = 3
 STARTUP_DELAY = timedelta(minutes=1)
 
@@ -98,6 +101,15 @@ async def scheduled_ingest() -> IngestSummary | None:
     return summary
 
 
+def scheduled_backup() -> None:
+    """Runs in APScheduler's thread pool; a failure is logged, never raised."""
+    settings = get_settings()
+    try:
+        backup_database(settings.database_url, settings.backup_dir, settings.backup_keep, utcnow())
+    except Exception:
+        logger.exception("scheduled backup failed")
+
+
 def start_scheduler(settings: Settings) -> AsyncIOScheduler:
     global _scheduler
     interval = timedelta(hours=settings.ingest_interval_hours)
@@ -115,6 +127,20 @@ def start_scheduler(settings: Settings) -> AsyncIOScheduler:
         max_instances=1,
         misfire_grace_time=int(interval.total_seconds()),
     )
+    if settings.backup_interval_hours > 0:
+        backup_every = timedelta(hours=settings.backup_interval_hours)
+        backups = list_backups(settings.backup_dir)
+        scheduler.add_job(
+            scheduled_backup,
+            IntervalTrigger(seconds=backup_every.total_seconds(), timezone=UTC),
+            id=BACKUP_JOB_ID,
+            next_run_time=first_run_time(
+                backups[0].taken_at if backups else None, backup_every, datetime.now(UTC)
+            ),
+            coalesce=True,
+            max_instances=1,
+            misfire_grace_time=int(backup_every.total_seconds()),
+        )
     scheduler.start()
     _scheduler = scheduler
     logger.info("scheduler started: every %sh", settings.ingest_interval_hours)

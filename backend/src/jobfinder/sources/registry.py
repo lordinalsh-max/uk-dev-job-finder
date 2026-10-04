@@ -44,3 +44,18 @@ def build_mailbox(settings: Settings) -> ImapMailbox:
         _require(settings.imap_password, "IMAP_PASSWORD"),
         settings.imap_folder,
     )
+
+
+async def configuration_problems(settings: Settings) -> dict[str, str | None]:
+    """For each source, why it can't run (a missing setting), or None if it's configured.
+    Nothing is called: building a source only reads settings."""
+    problems: dict[str, str | None] = {}
+    async with httpx.AsyncClient() as client:
+        for name in SOURCE_NAMES:
+            try:
+                build_source(name, settings, client)
+            except SourceNotConfiguredError as exc:
+                problems[name] = str(exc)
+            else:
+                problems[name] = None
+    return problems

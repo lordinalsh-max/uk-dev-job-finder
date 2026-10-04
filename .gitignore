@@ -9,11 +9,16 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 *.db
+backend/backups/
+*-backups/
 
 # Node
 node_modules/
 dist/
 frontend/openapi.json
+frontend/test-results/
+frontend/playwright-report/
+frontend/e2e/.data/
 
 # OS / editors
 .DS_Store

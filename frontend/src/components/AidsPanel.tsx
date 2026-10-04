@@ -1,3 +1,5 @@
+import { Link } from "react-router";
+
 import { useAids, useGeneratePlan, useSetRequirementChecks } from "../hooks/useApplications";
 
 const KIND_LABEL = { strength: "Lead with", gap: "Address", company: "Show you know them", practical: "Practical" } as const;
@@ -89,7 +91,11 @@ export function AidsPanel({ jobId }: { jobId: number }) {
           <p className="text-slate-600 dark:text-slate-400">Turn on LLM features (ENABLE_LLM) to generate one.</p>
         ) : !aids.profile_set ? (
           <p className="text-slate-600 dark:text-slate-400">
-            Add a short <code>profile</code> (your background) to preferences.json and reload it, so the plan can use your experience.
+            Add a short profile (your background) on the{" "}
+            <Link to="/preferences#profile" className="text-sky-700 hover:underline dark:text-sky-400">
+              Preferences page
+            </Link>{" "}
+            so the plan can use your experience.
           </p>
         ) : (
           <button

@@ -22,3 +22,12 @@ export type Features = Schemas["Features"];
 export type JobExtraction = Schemas["JobExtraction"];
 
 export type JobFilters = NonNullable<operations["listJobs"]["parameters"]["query"]>;
+export type PreferredLocation = Schemas["PreferredLocation"];
+export type SavedSearch = Schemas["SavedSearch"];
+export type ScoringWeights = Schemas["ScoringWeights"];
+export type Seniority = Schemas["Seniority"];
+export type ContractType = Schemas["ContractType"];
+export type PreviewResult = Schemas["PreviewResult"];
+export type PreferencesSaved = Schemas["PreferencesSaved"];
+export type SystemStatus = Schemas["SystemStatus"];
+export type SourceHealth = Schemas["SourceHealth"];

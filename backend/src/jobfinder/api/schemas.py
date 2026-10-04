@@ -201,11 +201,18 @@ JobSort = Literal["score", "posted", "salary", "first_seen"]
 class PreferencesSaved(BaseModel):
     scored: int
     passed: int
+    unknown_tech: list[str] = Field(description="Tech names the keyword dictionary doesn't know")
 
 
 class PreviewResult(BaseModel):
     total: int
     passed: int
+    currently_passing: int = Field(description="Jobs passing the saved preferences")
+    unknown_tech: list[str] = Field(description="Tech names the keyword dictionary doesn't know")
+
+
+class TechNames(BaseModel):
+    names: list[str] = Field(description="Canonical tech names the scorer recognises")
 
 
 class IngestRequest(BaseModel):
@@ -265,3 +272,66 @@ class Stats(BaseModel):
     new_per_day: list[DayCount]
     per_source: list[NamedCount]
     status_counts: list[NamedCount]
+
+
+SourceState = Literal["ok", "failing", "backing_off", "never_run", "not_configured"]
+
+
+class SourceHealth(BaseModel):
+    name: str
+    state: SourceState
+    problem: str | None = Field(description="Why it can't run, e.g. a missing setting")
+    last_run_at: datetime | None
+    last_status: IngestStatus | None
+    last_error: str | None = Field(description="Error from the latest failed run in the streak")
+    last_success_at: datetime | None
+    consecutive_failures: int
+    backoff_until: datetime | None = Field(description="Scheduler skips it until then")
+    runs_7d: int
+    failed_7d: int
+    fetched_7d: int
+    new_7d: int
+
+
+class CompaniesHouseHealth(BaseModel):
+    configured: bool
+    key_warning: str | None
+    matched: int
+    not_found: int
+    errors: int
+    pending: int
+    last_lookup_at: datetime | None
+
+
+class LlmHealth(BaseModel):
+    configured: bool
+    model: str
+    spent_this_month_usd: float
+    monthly_budget_usd: float
+    calls_this_month: int
+    failed_calls_this_month: int
+
+
+class SchedulerHealth(BaseModel):
+    enabled: bool
+    interval_hours: float
+    next_run: datetime | None
+
+
+class BackupHealth(BaseModel):
+    directory: str
+    automatic: bool = Field(description="Taken by the scheduler (needs it enabled)")
+    interval_hours: float
+    keep: int
+    count: int
+    latest_at: datetime | None
+    latest_size_bytes: int | None
+
+
+class SystemStatus(BaseModel):
+    sources: list[SourceHealth]
+    companies_house: CompaniesHouseHealth
+    llm: LlmHealth
+    notifications: bool
+    scheduler: SchedulerHealth
+    backups: BackupHealth

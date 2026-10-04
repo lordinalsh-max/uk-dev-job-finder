@@ -13,6 +13,7 @@ export interface RecordedRequest {
   body: unknown;
 }
 
+/** Returns a JSON body, or a Response for other statuses. */
 type Handler = (request: RecordedRequest) => unknown;
 
 /**
@@ -35,7 +36,8 @@ export function mockApi(handlers: Record<string, Handler>): RecordedRequest[] {
       requests.push(request);
       const handler = handlers[`${request.method} ${request.path}`];
       if (!handler) return new Response("not mocked", { status: 404 });
-      return Response.json(handler(request));
+      const result = handler(request);
+      return result instanceof Response ? result : Response.json(result);
     }),
   );
   return requests;

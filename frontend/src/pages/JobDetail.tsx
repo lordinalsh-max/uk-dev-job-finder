@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 
 import type { JobDetail as Job } from "../api/types";
@@ -10,6 +9,7 @@ import { CompanyPanel } from "../components/CompanyPanel";
 import { HighlightedDescription } from "../components/HighlightedDescription";
 import { JobTags } from "../components/JobTags";
 import { NotesEditor } from "../components/NotesEditor";
+import { Panel } from "../components/Panel";
 import { ScoreBadge } from "../components/ScoreBadge";
 import { ScoreBreakdownPanel } from "../components/ScoreBreakdownPanel";
 import { StatusActions } from "../components/StatusActions";
@@ -23,16 +23,6 @@ const SOURCE_NAMES: Record<string, string> = {
   indeed: "Indeed",
 };
 
-function Panel({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-      <h2 className="mb-3 text-sm font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
-        {title}
-      </h2>
-      {children}
-    </section>
-  );
-}
 
 function Postings({ job }: { job: Job }) {
   return (

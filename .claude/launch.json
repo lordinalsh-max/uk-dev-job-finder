@@ -8,6 +8,12 @@
       "port": 8000
     },
     {
+      "name": "backend-demo",
+      "runtimeExecutable": "backend/.venv/Scripts/python.exe",
+      "runtimeArgs": ["-m", "jobfinder.demo", "--db", "backend/demo.db", "--reset", "--port", "8000"],
+      "port": 8000
+    },
+    {
       "name": "frontend",
       "runtimeExecutable": "C:/Program Files/nodejs/node.exe",
       "runtimeArgs": ["frontend/node_modules/vite/bin/vite.js", "frontend"],

@@ -4,6 +4,8 @@ import { HealthStatus } from "./components/HealthStatus";
 import { IngestControl } from "./components/IngestControl";
 import { Dashboard } from "./pages/Dashboard";
 import { JobDetail } from "./pages/JobDetail";
+import { Preferences } from "./pages/Preferences";
+import { Status } from "./pages/Status";
 import { Tracker } from "./pages/Tracker";
 
 function NotFound() {
@@ -36,6 +38,12 @@ export function App() {
               <NavLink to="/tracker" className={navLink}>
                 Tracker
               </NavLink>
+              <NavLink to="/preferences" className={navLink}>
+                Preferences
+              </NavLink>
+              <NavLink to="/status" className={navLink}>
+                Status
+              </NavLink>
             </nav>
           </div>
           <div className="flex flex-wrap items-center justify-end gap-3">
@@ -48,6 +56,8 @@ export function App() {
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/tracker" element={<Tracker />} />
+          <Route path="/preferences" element={<Preferences />} />
+          <Route path="/status" element={<Status />} />
           <Route path="/jobs/:id" element={<JobDetail />} />
           <Route path="*" element={<NotFound />} />
         </Routes>

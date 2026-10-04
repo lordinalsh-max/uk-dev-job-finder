@@ -1,6 +1,6 @@
 # Job Finder — notes for Claude Code
 
-Personal UK dev-job finder. The full spec and phased roadmap live in [PLAN.md](PLAN.md). Work one phase at a time and stop for review at the end of each.
+Personal UK dev-job finder. The full spec and phased roadmap live in [PLAN.md](PLAN.md); setup and API-key steps are in [README.md](README.md). Work one phase at a time and stop for review at the end of each.
 
 ## Layout
 
@@ -28,6 +28,8 @@ Backend (run from `backend/`):
 | Best matches | `uv run jobfinder top [--limit 15] [--all]` (`--all` includes filtered-out jobs with reasons) |
 | Scheduled cycle now | `uv run jobfinder scheduled-run` (saved searches, backoff and notifications, exactly as the scheduler runs it) |
 | Notifications | `uv run jobfinder notify --test` (needs `NTFY_TOPIC`) / `uv run jobfinder notify` (send pending matches now) |
+| Backup | `uv run jobfinder backup [--list]` (SQLite online backup into `BACKUP_DIR`, keeps the newest `BACKUP_KEEP`) |
+| Demo server | `uv run python -m jobfinder.demo --db demo.db --reset [--port 8000]` (sample data; blanks every credential, scheduler and LLM off) |
 | Ingest | `uv run jobfinder ingest --source reed\|adzuna\|all [--keywords ...] [--location London --distance 20] [--since-days N]` (default window: since the source's last successful run, minus 1 day) |
 
 Frontend (run from `frontend/`):
@@ -39,6 +41,7 @@ Frontend (run from `frontend/`):
 | Test | `pnpm test` |
 | Lint | `pnpm lint` |
 | Types | `pnpm typecheck` |
+| Smoke test (Playwright) | `pnpm e2e` (starts the demo backend on 8765 and Vite on 5199; set `PLAYWRIGHT_CHANNEL=msedge` to use the installed Edge, or `pnpm exec playwright install chromium` once) |
 | Regenerate API types | `pnpm gen:api` (dumps OpenAPI from the backend, writes `src/api/schema.ts`) |
 
 Whole stack: `docker compose up --build`, then open http://localhost:5173.
@@ -47,13 +50,14 @@ Pre-commit: `cd backend && uv run pre-commit install` (hooks: ruff, mypy, tsc, e
 
 ## API (FastAPI, `backend/src/jobfinder/api/`)
 
-`GET /jobs` (filters: `min_score`, `status`, `source`, `remote`, `min_salary`, `q`, `include_filtered`; `sort`; `limit`/`offset`) · `GET/PATCH /jobs/{id}` · `GET/PUT /preferences` · `POST /preferences/preview` · `POST /ingest/run` (202, background; 409 if one is running) · `GET /ingest/runs` · `GET /stats` · `GET /health`. Interactive docs: http://localhost:8000/docs.
+`GET /system/status` (source health, integrations, scheduler, backups; calls nothing) · `POST /preferences/validate` (fills defaults, saves nothing) · `GET /preferences/tech` · `GET /jobs` (filters: `min_score`, `status`, `source`, `remote`, `min_salary`, `q`, `include_filtered`; `sort`; `limit`/`offset`) · `GET/PATCH /jobs/{id}` · `GET/PUT /preferences` · `POST /preferences/preview` · `POST /ingest/run` (202, background; 409 if one is running) · `GET /ingest/runs` · `GET /stats` · `GET /health`. Interactive docs: http://localhost:8000/docs.
 
 ## Frontend (`frontend/src/`)
 
-- Routes: `/` is the Dashboard; `/tracker` is the Kanban board (drag and drop, plus a per-card stage menu); `/jobs/:id` is JobDetail, which includes the application and application-aids panels. Dashboard filters live in the URL query string.
-- Data access goes through hooks in `hooks/useJobs.ts` (TanStack Query) on top of the typed client. Import types from `api/types.ts`, which aliases the generated schema.
-- Tests use `mockApi()` and `renderRoute()` from `test-utils.tsx`, and Testing Library cleanup runs in `test-setup.ts`.
+- Routes: `/` is the Dashboard; `/tracker` is the Kanban board (drag and drop, plus a per-card stage menu); `/jobs/:id` is JobDetail, which includes the application and application-aids panels; `/preferences` is the preferences form (profile, live preview, JSON import/export); `/status` shows source health and integrations. Dashboard filters live in the URL query string.
+- Data access goes through hooks in `hooks/` (TanStack Query) on top of the typed client. Import types from `api/types.ts`, which aliases the generated schema.
+- Tests use `mockApi()` and `renderRoute()` from `test-utils.tsx` (a handler may return a `Response` for error statuses), and Testing Library cleanup runs in `test-setup.ts`. Vitest only picks up `src/**/*.test.ts(x)`; Playwright specs live in `e2e/`.
+- Form fields (`components/preferences/fields.tsx`): `Field` takes a render prop that receives `id` and `aria-describedby`, so hints describe a control rather than becoming part of its name.
 
 ## Conventions
 
@@ -118,5 +122,10 @@ Pre-commit: `cd backend && uv run pre-commit install` (hooks: ruff, mypy, tsc, e
 - **Phase 8:** Workflow rules live in `applications/workflow.py`; don't set `Job.status` or `Application.status` directly anywhere else. Shortlisting or marking applied on the dashboard creates or advances the application. Un-shortlisting or dismissing removes an application still at "shortlisted", but once applied it stays. Moving a card updates `Job.status`. Every move writes an `ApplicationEvent`, and `applied_at` is set the first time a job reaches "applied". Notes stay on `Job.notes`, and `Application.notes` was dropped. The migration backfills applications for jobs shortlisted or applied before the tracker existed.
 - **Phase 8:** The requirements checklist uses the LLM's `key_requirements` when extraction ran; otherwise `requirements_from_advert` takes bullets under requirement-style headings. Headings are classified by keyword, with "other" words (benefits, responsibilities, desirable, programme or course, salary) winning. Tuning against 109 real Reed adverts took coverage from 26 to 51; the rest are correctly ignored (training course lists, benefits, responsibilities). Ticks are stored in `Job.requirement_checks`. The rule-based cover-letter pointers need no LLM; the tailored plan (`POST /jobs/{id}/cover-letter-plan`) is on demand only, uses `Preferences.profile`, and is stored on `Job.cover_letter_plan`.
 - **Phase 8:** openapi-typescript makes request fields with a non-null default required, so give optional request flags `None` defaults (see `ApplicationUpdate.clear_next_action`).
-- **Previews:** never run a preview backend against real credentials. Demo env files must set `ENABLE_SCHEDULER=false` and blank every key, because the scheduler fetches real sources about a minute after startup. This happened once in Phase 8 (a read-only Gmail fetch into the demo database).
+- **Previews:** never run a preview backend against real credentials. Use the `backend-demo` launch config (`python -m jobfinder.demo`), which blanks every key and refuses to start if one survives, because the scheduler fetches real sources about a minute after startup. This happened once in Phase 8 (a read-only Gmail fetch into the demo database).
 - **Phase 2:** SQLite migrations run with `PRAGMA foreign_keys=OFF` (in `alembic/env.py`) because batch mode rebuilds tables.
+- **Phase 9:** The preferences page edits the DB row directly; `preferences.json` is now just an import/export format (`POST /preferences/validate` fills defaults, so the frontend doesn't duplicate them). Renaming a location clears its coordinates so it is geocoded again on preview or save. The form remounts only after a save, never on background refetches, so unsaved edits survive.
+- **Phase 9:** Logging is stdlib only. `LOG_FORMAT=json` gives one object per line; context goes in `extra={...}` (kept as fields in JSON, appended as `[k=v]` in text). `configure_logging` replaces root handlers. `httpx2` (the Anthropic SDK's client) logs request URLs at INFO too, so it is silenced alongside `httpx`.
+- **Phase 9:** Backups use `sqlite3.Connection.backup` (consistent while running), named `jobfinder-YYYYmmdd-HHMMSS.db` in UTC, pruned to `BACKUP_KEEP`. The scheduler runs them every `BACKUP_INTERVAL_HOURS` (default 24, 0 = off) in its thread pool, so it only happens while `ENABLE_SCHEDULER=true`. Docker writes them to `/data/backups` in the volume.
+- **Phase 9:** Source health (`api/system.py`) reuses the scheduler's `failure_streak`/`backoff_until`, so the Status page agrees with what the scheduler will do. The Companies House key is checked for the 36-character REST-key shape; the key itself is never returned.
+- **Phase 9:** Added `@playwright/test` (the plan lists Playwright). The smoke test runs against `jobfinder.demo` with its own DB (`frontend/e2e/.data/`), so it never needs network or credentials, and fails on any console error or 4xx/5xx API response. The app gained an inline SVG favicon because the missing one was a console 404.

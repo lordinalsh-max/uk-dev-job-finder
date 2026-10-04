@@ -6,6 +6,7 @@ jobfinder notify [--test]                      send pending match notifications 
 jobfinder preferences show|load FILE           view or replace preferences (JSON)
 jobfinder rescore                              re-run keyword extraction and scoring
 jobfinder top [--limit N] [--all]              best matches, with why
+jobfinder backup [--list]                      back up the SQLite database now
 """
 
 import argparse
@@ -20,7 +21,8 @@ from pydantic import ValidationError
 from sqlalchemy import Engine, inspect
 from sqlmodel import Session, col, select
 
-from jobfinder.core.config import get_settings
+from jobfinder.core.backup import backup_database, list_backups
+from jobfinder.core.config import Settings, get_settings
 from jobfinder.core.db import get_engine
 from jobfinder.core.logging import configure_logging
 from jobfinder.enrichment.keywords import unknown_tech
@@ -90,6 +92,11 @@ def _build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="also save the raw .eml files to this folder (they contain personal data)",
     )
+
+    backup = commands.add_parser(
+        "backup", help="copy the database to BACKUP_DIR (keeps the newest BACKUP_KEEP)"
+    )
+    backup.add_argument("--list", action="store_true", help="list backups instead")
 
     commands.add_parser(
         "scheduled-run",
@@ -308,13 +315,37 @@ def _show_top(session: Session, limit: int, include_filtered: bool) -> None:
         print(f"       {job.url}")
 
 
+def _backup(settings: Settings, list_only: bool) -> int:
+    if list_only:
+        backups = list_backups(settings.backup_dir)
+        for item in backups:
+            print(
+                f"{item.taken_at:%Y-%m-%d %H:%M} UTC  {item.size_bytes / 1e6:6.1f} MB  {item.path}"
+            )
+        if not backups:
+            print(f"no backups in {settings.backup_dir}")
+        return 0
+    try:
+        made = backup_database(
+            settings.database_url, settings.backup_dir, settings.backup_keep, utcnow()
+        )
+    except ValueError as exc:
+        print(f"backup failed: {exc}", file=sys.stderr)
+        return 1
+    print(f"backed up to {made.path} ({made.size_bytes / 1e6:.1f} MB)")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
-    configure_logging(get_settings().log_level)
+    settings = get_settings()
+    configure_logging(settings.log_level, settings.log_format)
     engine = get_engine()
     if not _database_ready(engine):
         return 2
 
+    if args.command == "backup":
+        return _backup(settings, args.list)
     if args.command == "ingest":
         return asyncio.run(_ingest(args, engine))
     if args.command == "email-check":

@@ -187,3 +187,8 @@ def detect_ir35(text: str) -> IR35Status:
     if outside == inside:
         return IR35Status.unknown
     return IR35Status.outside if outside else IR35Status.inside
+
+
+def known_tech() -> list[str]:
+    """Every canonical tech name, for autocompletion."""
+    return sorted(_TECH, key=str.lower)

@@ -83,17 +83,27 @@ async def run_ingest(
         run.merged = result.merged
         run.updated = result.updated
 
-    run.finished_at = now()
+    finished = run.finished_at = now()
     session.add(run)
     session.commit()
     session.refresh(run)
+    duration = (finished - run.started_at).total_seconds()
     logger.info(
-        "ingest %s %s: fetched=%d new=%d merged=%d updated=%d",
+        "ingest %s/%s %s",
         run.source,
-        run.status,
-        run.fetched,
-        run.new,
-        run.merged,
-        run.updated,
+        search,
+        run.status.value,
+        extra={
+            "source": run.source,
+            "search": search,
+            "trigger": trigger,
+            "status": run.status.value,
+            "fetched": run.fetched,
+            "new": run.new,
+            "merged": run.merged,
+            "updated": run.updated,
+            "duration_s": round(duration, 2),
+            "error": run.error_message,
+        },
     )
     return run

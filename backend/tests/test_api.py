@@ -10,6 +10,7 @@ from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel
 
 from jobfinder.api.deps import get_geocoder, get_session
+from jobfinder.core.config import get_settings
 from jobfinder.core.db import create_db_engine
 from jobfinder.main import app
 from jobfinder.models import (
@@ -212,7 +213,7 @@ def test_preferences_round_trip_rescores(client: TestClient, seeded: Session) ->
 
     assert saved.status_code == 200
     # Only the remote job and the Leeds job pass: the other two are in London.
-    assert saved.json() == {"scored": 4, "passed": 2}
+    assert saved.json() == {"scored": 4, "passed": 2, "unknown_tech": []}
     stored = client.get("/preferences").json()
     assert stored["locations"][0]["latitude"] == pytest.approx(53.79648)
     job = seeded.get(Job, 4)
@@ -229,7 +230,12 @@ def test_put_preferences_rejects_unknown_location(client: TestClient) -> None:
 def test_preview_does_not_save(client: TestClient, seeded: Session) -> None:
     response = client.post("/preferences/preview", json={"salary_floor": 65_000})
 
-    assert response.json() == {"total": 4, "passed": 3}
+    assert response.json() == {
+        "total": 4,
+        "passed": 3,
+        "currently_passing": 2,  # under the saved (seeded) preferences
+        "unknown_tech": [],
+    }
     assert client.get("/preferences").json()["salary_floor"] is None
 
 
@@ -404,3 +410,74 @@ def test_features_reports_configuration_without_calling_anything(client: TestCli
         "notifications": False,
         "scheduler": False,
     }
+
+
+def test_preview_flags_unknown_tech_and_lists_known(client: TestClient, seeded: Session) -> None:
+    preview = client.post(
+        "/preferences/preview", json={"must_have_tech": ["python", "k8s", "Fortran77"]}
+    ).json()
+    assert preview["unknown_tech"] == ["Fortran77"]  # aliases are fine
+
+    names = client.get("/preferences/tech").json()["names"]
+    assert {"Python", "Kubernetes", "AWS"} <= set(names)
+    assert names == sorted(names, key=str.lower)
+
+
+def test_system_status_reports_source_health(
+    client: TestClient, session: Session, monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    monkeypatch.setenv("REED_API_KEY", "key")
+    monkeypatch.setenv("ADZUNA_APP_ID", "id")
+    monkeypatch.setenv("ADZUNA_APP_KEY", "key")
+    monkeypatch.setenv("COMPANIES_HOUSE_API_KEY", "too-short")
+    monkeypatch.setenv("BACKUP_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    for hours_ago, source, status in [
+        (30, "reed", IngestStatus.succeeded),
+        (5, "reed", IngestStatus.succeeded),
+        (20, "adzuna", IngestStatus.succeeded),
+        (10, "adzuna", IngestStatus.failed),
+        (1, "adzuna", IngestStatus.failed),
+    ]:
+        session.add(
+            IngestRun(
+                source=source,
+                trigger="scheduler",
+                status=status,
+                started_at=NOW - timedelta(hours=hours_ago),
+                new=2,
+                error_message="HTTPStatusError: 503" if status is IngestStatus.failed else None,
+            )
+        )
+    session.commit()
+    try:
+        status = client.get("/system/status").json()
+    finally:
+        get_settings.cache_clear()
+
+    sources = {s["name"]: s for s in status["sources"]}
+    assert sources["reed"]["state"] == "ok"
+    assert sources["reed"]["runs_7d"] == 2
+    adzuna = sources["adzuna"]
+    assert (adzuna["state"], adzuna["consecutive_failures"]) == ("backing_off", 2)
+    assert adzuna["last_error"] == "HTTPStatusError: 503"
+    assert adzuna["backoff_until"] is not None
+    assert sources["email"] == sources["email"] | {
+        "state": "not_configured",
+        "problem": "IMAP_HOST is not set",
+    }
+    assert "36" in status["companies_house"]["key_warning"]
+    assert "too-short" not in str(status)  # never echo a key
+    assert status["backups"]["count"] == 0
+
+
+def test_validate_fills_defaults_without_saving(client: TestClient) -> None:
+    response = client.post("/preferences/validate", json={"must_have_tech": ["golang"]})
+    body = response.json()
+    assert body["must_have_tech"] == ["Go"]
+    assert body["weights"]["tech"] == 35
+    assert body["searches"][0]["name"] == "default"
+    assert client.get("/preferences").json()["must_have_tech"] == []
+
+    bad = client.post("/preferences/validate", json={"salary_floor": -1, "typo": True})
+    assert bad.status_code == 422

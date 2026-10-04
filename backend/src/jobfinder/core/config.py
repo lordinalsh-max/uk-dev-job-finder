@@ -6,6 +6,7 @@ for its own key and is skipped when it is missing.
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -26,6 +27,14 @@ class Settings(BaseSettings):
 
     database_url: str = _DEFAULT_DB
     log_level: str = "INFO"
+    # "json" writes one JSON object per line, with context fields kept separate.
+    log_format: Literal["text", "json"] = "text"
+
+    # SQLite backups (online, safe while the app runs). The scheduler takes one every
+    # BACKUP_INTERVAL_HOURS (0 turns that off) and keeps the newest BACKUP_KEEP.
+    backup_dir: Path = _BACKEND_DIR / "backups"
+    backup_interval_hours: float = Field(default=24, ge=0)
+    backup_keep: int = Field(default=14, ge=1)
 
     reed_api_key: SecretStr | None = None
     adzuna_app_id: str | None = None
