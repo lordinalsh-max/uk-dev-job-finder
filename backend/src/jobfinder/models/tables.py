@@ -109,6 +109,15 @@ class Job(SQLModel, table=True):
     requirement_checks: dict[str, bool] = Field(default_factory=dict, sa_type=JSON)
     cover_letter_plan: dict[str, Any] | None = Field(default=None, sa_type=JSON)
 
+    # The full advert, pasted by the user (alert emails only carry a snippet). Kept apart
+    # from `description`, which ingest rewrites on every sighting, so it's never clobbered.
+    pasted_description: str | None = None
+
+    @property
+    def advert_text(self) -> str:
+        """The advert as everything should read it: the pasted text when there is one."""
+        return self.pasted_description or self.description
+
 
 class JobListing(SQLModel, table=True):
     """One source's posting of a Job. Duplicates across boards share a job_id."""

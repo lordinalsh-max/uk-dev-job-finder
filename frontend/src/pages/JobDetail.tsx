@@ -1,6 +1,7 @@
 import { Link, useParams } from "react-router";
 
 import type { JobDetail as Job } from "../api/types";
+import { AdvertEditor } from "../components/AdvertEditor";
 import { AdzunaAttribution } from "../components/AdzunaAttribution";
 import { AidsPanel } from "../components/AidsPanel";
 import { ApplicationPanel } from "../components/ApplicationPanel";
@@ -99,16 +100,19 @@ export function JobDetail() {
             </Panel>
           )}
           <Panel title="Description">
-            {job.description ? (
-              <HighlightedDescription
-                text={job.description}
-                spans={job.tech_spans}
-                wanted={wanted}
-                avoided={avoided}
-              />
-            ) : (
-              <p className="text-sm text-slate-500">No description. Open the original posting.</p>
-            )}
+            {/* Keyed by job, so a draft never carries over to another job. */}
+            <AdvertEditor key={job.id} job={job}>
+              {job.description ? (
+                <HighlightedDescription
+                  text={job.description}
+                  spans={job.tech_spans}
+                  wanted={wanted}
+                  avoided={avoided}
+                />
+              ) : (
+                <p className="text-sm text-slate-500">No description. Open the original posting.</p>
+              )}
+            </AdvertEditor>
           </Panel>
         </div>
         <aside className="space-y-4">

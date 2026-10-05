@@ -46,7 +46,7 @@ class JobFeatures:
         return cls(
             title=job.title,
             company_name=job.company_name,
-            description=job.description,
+            description=job.advert_text,
             tech_stack=frozenset(job.tech_stack),
             seniority=Seniority(job.seniority) if job.seniority else None,
             remote_policy=job.remote_policy,

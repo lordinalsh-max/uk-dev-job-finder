@@ -151,6 +151,20 @@ JOBS: list[tuple[Any, ...]] = [
         6,
         "Python, Spark and AWS. Office-based.",
     ),
+    # As a LinkedIn alert email delivers it: a snippet only, so the full advert needs pasting.
+    (
+        "Platform Engineer",
+        "Harbourline",
+        "Marlborough",
+        "hybrid",
+        60000,
+        70000,
+        "annual",
+        "permanent",
+        "linkedin",
+        1,
+        "Marlborough (Hybrid) - Actively recruiting",
+    ),
 ]
 
 
@@ -230,7 +244,11 @@ def seed(session: Any, now: datetime) -> None:
         job = Job(
             source=source,
             source_id=f"demo-{index}",
-            url=f"https://example.com/jobs/{index}",
+            url=(
+                f"https://www.linkedin.com/jobs/view/{index}/"
+                if source == "linkedin"
+                else f"https://example.com/jobs/{index}"
+            ),
             title=title,
             company_name=company,
             company_key=company.lower(),

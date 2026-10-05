@@ -178,7 +178,12 @@ class JobDetail(JobSummary):
     application: ApplicationOut | None
     company: CompanyOut | None
     extraction: JobExtraction | None = Field(description="LLM-extracted facts, when enabled")
-    description: str
+    description: str = Field(description="The pasted advert if there is one, else the source's")
+    description_pasted: bool = Field(description="`description` was pasted by the user")
+    notice: str | None = Field(
+        default=None,
+        description="Something to tell the user about this change, e.g. a skipped LLM step",
+    )
     tech_spans: list[TechSpan] = Field(
         description="Tech mentions in `description`, for highlighting"
     )
@@ -188,6 +193,10 @@ class JobDetail(JobSummary):
     last_seen_at: datetime
     score_breakdown: ScoreBreakdown | None
     listings: list[Listing]
+
+
+class AdvertText(BaseModel):
+    text: str = Field(min_length=1, max_length=50_000)
 
 
 class JobUpdate(BaseModel):

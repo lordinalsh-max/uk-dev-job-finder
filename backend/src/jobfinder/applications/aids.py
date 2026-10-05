@@ -81,6 +81,22 @@ def requirements_from_advert(description: str) -> list[str]:
     return found
 
 
+# Page furniture copied along with a LinkedIn or Indeed advert.
+_PASTE_NOISE = re.compile(r"^(?:show (?:less|more)|see (?:less|more)|\W*more)$", re.I)
+
+
+def tidy_pasted_advert(text: str) -> str:
+    """Normalise pasted advert text: line endings, trailing spaces, runs of blank lines,
+    and "Show less"/"...more" lines from the job page."""
+    lines = [
+        line.rstrip()
+        for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+        if not _PASTE_NOISE.match(line.strip())
+    ]
+    tidied = re.sub(r"\n{3,}", "\n\n", "\n".join(lines))
+    return tidied.strip()
+
+
 @dataclass(frozen=True)
 class Requirement:
     text: str
@@ -92,7 +108,7 @@ def requirements(job: Job) -> tuple[list[Requirement], Literal["llm", "advert", 
         items = JobExtraction.model_validate(job.llm_extraction).key_requirements
         source: Literal["llm", "advert", "none"] = "llm"
     else:
-        items = requirements_from_advert(job.description)
+        items = requirements_from_advert(job.advert_text)
         source = "advert" if items else "none"
     checks = job.requirement_checks or {}
     return [Requirement(text, checks.get(text, False)) for text in items[:MAX_REQUIREMENTS]], source
@@ -200,5 +216,5 @@ def plan_prompt(job: Job, profile: str, reqs: list[Requirement]) -> str:
     return (
         f"Candidate profile:\n{profile.strip()}\n\n"
         f"Requirements the candidate says they meet: {'; '.join(ticked) or 'none ticked'}\n\n"
-        f"Job: {job.title} at {job.company_name}\n\nAdvert:\n{job.description}"
+        f"Job: {job.title} at {job.company_name}\n\nAdvert:\n{job.advert_text}"
     )

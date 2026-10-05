@@ -110,6 +110,7 @@ Anyone who knows the topic can read your alerts, so make it long and random, for
 - **Jobs:** new matches by score, with filters. Shortlist, dismiss or mark applied.
 - **Job page:**
   - Highlighted tech, the score breakdown and the company panel.
+  - **Paste the full advert** for LinkedIn and Indeed jobs. Their alert emails only carry a snippet, so open the posting, copy the description and paste it. The checklist, cover-letter aids, tech matching and score then use it, and so does LLM extraction if it's on. You can revert to the original at any time.
   - **Application:** the job's stage, CV version, next action and history.
   - **Application aids:** the requirements checklist, cover-letter pointers and the optional tailored plan.
 - **Tracker:** applications by stage. Drag cards, or use each card's stage menu.

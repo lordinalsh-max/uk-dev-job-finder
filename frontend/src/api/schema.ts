@@ -59,6 +59,32 @@ export interface paths {
         patch: operations["updateJob"];
         trace?: never;
     };
+    "/jobs/{job_id}/advert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Advert
+         * @description Use pasted advert text (e.g. from a LinkedIn or Indeed page, since alert emails only
+         *     carry a snippet) for scoring, extraction and the application aids. Fetches never
+         *     overwrite it.
+         */
+        put: operations["setAdvert"];
+        post?: never;
+        /**
+         * Clear Advert
+         * @description Go back to the source's own description.
+         */
+        delete: operations["clearAdvert"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/applications": {
         parameters: {
             query?: never;
@@ -329,6 +355,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AdvertText */
+        AdvertText: {
+            /** Text */
+            text: string;
+        };
         /** ApplicationAids */
         ApplicationAids: {
             /** Requirements */
@@ -681,8 +712,21 @@ export interface components {
             company: components["schemas"]["CompanyOut"] | null;
             /** @description LLM-extracted facts, when enabled */
             extraction: components["schemas"]["JobExtraction"] | null;
-            /** Description */
+            /**
+             * Description
+             * @description The pasted advert if there is one, else the source's
+             */
             description: string;
+            /**
+             * Description Pasted
+             * @description `description` was pasted by the user
+             */
+            description_pasted: boolean;
+            /**
+             * Notice
+             * @description Something to tell the user about this change, e.g. a skipped LLM step
+             */
+            notice?: string | null;
             /**
              * Tech Spans
              * @description Tech mentions in `description`, for highlighting
@@ -1338,6 +1382,72 @@ export interface operations {
                 "application/json": components["schemas"]["JobUpdate"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    setAdvert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdvertText"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clearAdvert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

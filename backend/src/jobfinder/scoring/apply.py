@@ -31,7 +31,7 @@ def enrich_keywords(job: Job) -> None:
     Cheap, so dictionary changes apply to old jobs. Keyword matches win where both have an
     answer: they're deterministic, and the title is the most reliable signal for seniority.
     """
-    text = f"{job.title}\n{job.description}"
+    text = f"{job.title}\n{job.advert_text}"
     tech = detect_tech(text)
     seniority = detect_seniority(job.title)
     ir35 = detect_ir35(text)
@@ -73,16 +73,21 @@ async def update_preferences(
     return located, rescore_jobs(session, located, now)
 
 
+def rescore_job(job: Job, prefs: Preferences, now: datetime) -> bool:
+    """Re-derive keyword fields and score one job. Returns whether it passes. No commit."""
+    enrich_keywords(job)
+    result = score_job(JobFeatures.from_job(job), prefs, now)
+    job.score = result.total
+    job.score_breakdown = result.breakdown()
+    job.filtered_out = not result.passed
+    return result.passed
+
+
 def rescore_jobs(session: Session, prefs: Preferences, now: datetime) -> RescoreResult:
     scored = passed = 0
     for job in session.exec(select(Job)).all():
-        enrich_keywords(job)
-        result = score_job(JobFeatures.from_job(job), prefs, now)
-        job.score = result.total
-        job.score_breakdown = result.breakdown()
-        job.filtered_out = not result.passed
+        passed += rescore_job(job, prefs, now)
         session.add(job)
         scored += 1
-        passed += result.passed
     session.commit()
     return RescoreResult(scored=scored, passed=passed)

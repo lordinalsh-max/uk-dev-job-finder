@@ -3,7 +3,7 @@
 from fastapi import APIRouter, HTTPException
 from sqlmodel import Session, col, select
 
-from jobfinder.api.deps import SessionDep
+from jobfinder.api.deps import LlmClientDep, SessionDep
 from jobfinder.api.jobs import application_out, job_summary
 from jobfinder.api.schemas import (
     ApplicationAids,
@@ -25,7 +25,7 @@ from jobfinder.applications.aids import (
 from jobfinder.applications.workflow import move_application, start_application
 from jobfinder.core.config import get_settings
 from jobfinder.enrichment.llm import LlmService
-from jobfinder.enrichment.run import build_llm_client, llm_configured
+from jobfinder.enrichment.run import llm_configured
 from jobfinder.models import Application, Company, Job
 from jobfinder.pipeline.ingest import utcnow
 from jobfinder.scoring.preferences import load_preferences
@@ -123,11 +123,12 @@ def set_requirement_checks(
 
 
 @router.post("/jobs/{job_id}/cover-letter-plan", operation_id="generateCoverLetterPlan")
-async def generate_cover_letter_plan(job_id: int, session: SessionDep) -> ApplicationAids:
+async def generate_cover_letter_plan(
+    job_id: int, session: SessionDep, client: LlmClientDep
+) -> ApplicationAids:
     """Optional LLM plan from your profile and this advert. Costs one LLM call (cached)."""
     job = _get_job(session, job_id)
     settings = get_settings()
-    client = build_llm_client(settings)
     if client is None:
         raise HTTPException(409, "LLM features are off: set ENABLE_LLM=true and ANTHROPIC_API_KEY")
     profile = load_preferences(session).profile

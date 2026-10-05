@@ -7,8 +7,9 @@ from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import func, or_
 from sqlmodel import Session, col, select
 
-from jobfinder.api.deps import SessionDep
+from jobfinder.api.deps import LlmClientDep, SessionDep
 from jobfinder.api.schemas import (
+    AdvertText,
     ApplicationEventOut,
     ApplicationOut,
     CompanyOut,
@@ -23,9 +24,13 @@ from jobfinder.api.schemas import (
     SicCode,
     TechSpan,
 )
+from jobfinder.applications.aids import tidy_pasted_advert
 from jobfinder.applications.workflow import application_for, set_job_status
+from jobfinder.core.config import get_settings
 from jobfinder.enrichment.companies_house import SIC_DESCRIPTIONS
+from jobfinder.enrichment.extract import extract_job
 from jobfinder.enrichment.keywords import tech_spans
+from jobfinder.enrichment.llm import LlmClient, LlmService
 from jobfinder.enrichment.schemas import JobExtraction
 from jobfinder.models import (
     Application,
@@ -38,6 +43,8 @@ from jobfinder.models import (
     Seniority,
 )
 from jobfinder.pipeline.ingest import utcnow
+from jobfinder.scoring.apply import rescore_job
+from jobfinder.scoring.preferences import load_preferences
 
 router = APIRouter(tags=["jobs"])
 
@@ -158,7 +165,7 @@ def application_out(session: Session, app: Application) -> ApplicationOut:
     )
 
 
-def _detail(session: SessionDep, job: Job) -> JobDetail:
+def _detail(session: SessionDep, job: Job, notice: str | None = None) -> JobDetail:
     assert job.id is not None
     listings = _listings(session, [job.id])[job.id]
     company = session.get(Company, job.company_id) if job.company_id else None
@@ -172,10 +179,12 @@ def _detail(session: SessionDep, job: Job) -> JobDetail:
         extraction=(
             JobExtraction.model_validate(job.llm_extraction) if job.llm_extraction else None
         ),
-        description=job.description,
+        description=job.advert_text,
+        description_pasted=job.pasted_description is not None,
+        notice=notice,
         tech_spans=[
             TechSpan(tech=tech, start=start, end=end)
-            for tech, start, end in tech_spans(job.description)
+            for tech, start, end in tech_spans(job.advert_text)
         ],
         location_raw=job.location_raw,
         ir35=job.ir35,
@@ -233,6 +242,7 @@ def list_jobs(
                 col(Job.title).icontains(term, autoescape=True),
                 col(Job.company_name).icontains(term, autoescape=True),
                 col(Job.description).icontains(term, autoescape=True),
+                col(Job.pasted_description).icontains(term, autoescape=True),
             )
         )
 
@@ -286,3 +296,61 @@ def update_job(job_id: int, update: JobUpdate, session: SessionDep) -> JobDetail
     session.commit()
     session.refresh(job)
     return _detail(session, job)
+
+
+async def _advert_changed(session: Session, job: Job, llm: LlmClient | None) -> str | None:
+    """After the advert text changes: drop the plan built from the old text, re-extract
+    (one LLM call, if configured) and rescore. Returns a notice if extraction didn't run."""
+    job.cover_letter_plan = None
+    now = utcnow()
+    prefs = load_preferences(session)
+    rescore_job(job, prefs, now)
+    notice = None
+    if llm is not None and job.advert_text:
+        settings = get_settings()
+        service = LlmService(
+            session,
+            llm,
+            model=settings.llm_model,
+            monthly_budget_usd=settings.llm_monthly_budget_usd,
+            max_calls=1,
+            now=now,
+        )
+        if await extract_job(session, service, job):
+            rescore_job(job, prefs, now)  # extraction can fill seniority, IR35, work pattern
+        else:
+            reason = service.stopped_reason or "the model declined or the API failed"
+            notice = f"Saved, but LLM extraction didn't run: {reason}."
+    session.add(job)
+    session.commit()
+    session.refresh(job)
+    return notice
+
+
+@router.put("/jobs/{job_id}/advert", operation_id="setAdvert")
+async def set_advert(
+    job_id: int, advert: AdvertText, session: SessionDep, llm: LlmClientDep
+) -> JobDetail:
+    """Use pasted advert text (e.g. from a LinkedIn or Indeed page, since alert emails only
+    carry a snippet) for scoring, extraction and the application aids. Fetches never
+    overwrite it."""
+    job = session.get(Job, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    text = tidy_pasted_advert(advert.text)
+    if not text:
+        raise HTTPException(status_code=422, detail="The pasted text is empty")
+    job.pasted_description = text
+    notice = await _advert_changed(session, job, llm)
+    return _detail(session, job, notice)
+
+
+@router.delete("/jobs/{job_id}/advert", operation_id="clearAdvert")
+async def clear_advert(job_id: int, session: SessionDep, llm: LlmClientDep) -> JobDetail:
+    """Go back to the source's own description."""
+    job = session.get(Job, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    job.pasted_description = None
+    notice = await _advert_changed(session, job, llm)
+    return _detail(session, job, notice)

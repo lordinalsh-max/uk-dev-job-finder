@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 
 import { api } from "../api/client";
 import type { JobFilters, JobStatus, Preferences } from "../api/types";
+import { describeError } from "../lib/apiError";
 
 export function useJobs(filters: JobFilters) {
   return useQuery({
@@ -66,4 +67,27 @@ export function useTechPreferences() {
     wanted: new Set([...(data?.must_have_tech ?? []), ...(data?.nice_to_have_tech ?? [])]),
     avoided: new Set(data?.avoid_tech ?? []),
   };
+}
+
+/** Paste the full advert (alert emails only carry a snippet), or clear it with null. The
+ * backend rescores and, if the LLM is on, re-extracts, so everything about the job changes. */
+export function useSetAdvert(id: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (text: string | null) => {
+      const options = { params: { path: { job_id: id } } };
+      const { data, error, response } =
+        text === null
+          ? await api.DELETE("/jobs/{job_id}/advert", options)
+          : await api.PUT("/jobs/{job_id}/advert", { ...options, body: { text } });
+      if (!data) throw new Error(describeError(error, response.status));
+      return data;
+    },
+    onSuccess: (job) => {
+      queryClient.setQueryData(["job", id], job);
+      void queryClient.invalidateQueries({ queryKey: ["aids", id] });
+      void queryClient.invalidateQueries({ queryKey: ["jobs"] });
+      void queryClient.invalidateQueries({ queryKey: ["applications"] });
+    },
+  });
 }

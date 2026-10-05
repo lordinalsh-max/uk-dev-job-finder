@@ -3,7 +3,7 @@
 import hashlib
 from datetime import datetime
 
-from sqlmodel import Session, col, select
+from sqlmodel import Session, col, or_, select
 
 from jobfinder.enrichment.llm import LlmService
 from jobfinder.enrichment.schemas import CompanySummary, JobExtraction
@@ -35,18 +35,20 @@ recruitment agency describing an unnamed client, set is_recruitment_agency to tr
 describe the agency."""
 
 MAX_EXCERPTS = 3
+# Jobs with some advert text: from the source, or pasted by the user.
+HAS_ADVERT = or_(col(Job.description) != "", col(Job.pasted_description).is_not(None))
 EXCERPT_CHARS = 1500
 
 
 def input_hash(job: Job) -> str:
-    return hashlib.sha256(f"{job.title}\n{job.description}".encode()).hexdigest()[:32]
+    return hashlib.sha256(f"{job.title}\n{job.advert_text}".encode()).hexdigest()[:32]
 
 
 def job_prompt(job: Job) -> str:
     location = job.location_normalised or job.location_raw or "not stated"
     return (
         f"Title: {job.title}\nCompany: {job.company_name}\nLocation: {location}\n\n"
-        f"Advert:\n{job.description}"
+        f"Advert:\n{job.advert_text}"
     )
 
 
@@ -58,33 +60,40 @@ async def extract_jobs(session: Session, service: LlmService) -> int:
         .where(
             col(Job.filtered_out).is_(False),
             col(Job.status) != JobStatus.dismissed,
-            col(Job.description) != "",
+            HAS_ADVERT,
         )
         .order_by(col(Job.score).desc().nulls_last())
     ).all()
     extracted = 0
     for job in candidates:
-        digest = input_hash(job)
-        if job.llm_input_hash == digest:
+        if job.llm_input_hash == input_hash(job):
             continue
-        result = await service.run(
-            purpose="job_extraction",
-            version=JOB_PROMPT_VERSION,
-            system=JOB_SYSTEM,
-            prompt=job_prompt(job),
-            schema=JobExtraction,
-            max_tokens=4000,
-        )
-        if result is None:
-            if service.stopped_reason:
-                break
-            continue
-        job.llm_extraction = result.model_dump(mode="json")
-        job.llm_input_hash = digest
-        session.add(job)
-        extracted += 1
+        if await extract_job(session, service, job):
+            extracted += 1
+        elif service.stopped_reason:
+            break
     session.commit()
     return extracted
+
+
+async def extract_job(session: Session, service: LlmService, job: Job) -> bool:
+    """Extract one job's facts (cached by its text). Returns whether it got a result; on
+    False, `service.stopped_reason` says why if the budget or call cap stopped it. The caller
+    commits."""
+    result = await service.run(
+        purpose="job_extraction",
+        version=JOB_PROMPT_VERSION,
+        system=JOB_SYSTEM,
+        prompt=job_prompt(job),
+        schema=JobExtraction,
+        max_tokens=4000,
+    )
+    if result is None:
+        return False
+    job.llm_extraction = result.model_dump(mode="json")
+    job.llm_input_hash = input_hash(job)
+    session.add(job)
+    return True
 
 
 def company_prompt(company: Company, excerpts: list[str]) -> str:
@@ -121,10 +130,10 @@ async def summarise_companies(session: Session, service: LlmService, now: dateti
     done = 0
     for company in companies:
         excerpts = [
-            job.description
+            job.advert_text
             for job in session.exec(
                 select(Job)
-                .where(col(Job.company_id) == company.id, col(Job.description) != "")
+                .where(col(Job.company_id) == company.id, HAS_ADVERT)
                 .order_by(col(Job.score).desc().nulls_last())
                 .limit(MAX_EXCERPTS)
             ).all()

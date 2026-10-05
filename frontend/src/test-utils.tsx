@@ -102,6 +102,8 @@ export function makeJobDetail(overrides: Partial<JobDetail> = {}): JobDetail {
     company: null,
     extraction: null,
     description,
+    description_pasted: false,
+    notice: null,
     tech_spans: [
       { tech: "Python", start: 0, end: 6 },
       { tech: "AWS", start: 11, end: 14 },

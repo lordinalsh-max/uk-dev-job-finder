@@ -64,3 +64,26 @@ test("status page", async ({ page }) => {
   await expect(page.getByRole("article", { name: "Adzuna" }).getByText("HTTPStatusError: 503 Service Unavailable")).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("paste the full advert for an alert-email job", async ({ page }) => {
+  const errors = watchForErrors(page);
+  await page.goto("/");
+  await page.getByRole("link", { name: "Platform Engineer" }).click();
+
+  await expect(page.getByText(/came from a LinkedIn alert email/)).toBeVisible();
+  await page
+    .getByLabel("Advert text")
+    .fill("About the job\n\nRequirements:\n- Python and FastAPI\n- Kubernetes in production\n- AWS\n\nShow less");
+  await page.getByRole("button", { name: "Save advert" }).click();
+
+  await expect(page.getByText("Pasted by you")).toBeVisible();
+  // The requirements checklist and tech highlighting now come from the pasted text.
+  await expect(page.getByRole("checkbox", { name: "Kubernetes in production" })).toBeVisible();
+  await expect(page.locator("mark", { hasText: "FastAPI" })).toBeVisible();
+  await expect(page.getByText("Show less")).toBeHidden();
+
+  await page.getByRole("button", { name: "Revert to original" }).click();
+  await page.getByRole("button", { name: "Yes, revert" }).click();
+  await expect(page.getByText(/came from a LinkedIn alert email/)).toBeVisible();
+  expect(errors).toEqual([]);
+});
