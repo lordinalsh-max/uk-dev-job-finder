@@ -1,6 +1,7 @@
 """A safe demo server: sample data, every credential blanked, the scheduler off.
 
     uv run python -m jobfinder.demo --db demo.db --reset [--port 8000]
+    uv run python -m jobfinder.demo --db demo.db --site --scheduler --port 8081
 
 Used for UI previews and the Playwright smoke test. Environment variables override `.env`,
 so blanking them here means the demo can never fetch real sources, read the mailbox, call
@@ -308,6 +309,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--reset", action="store_true", help="delete and re-seed the database")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument(
+        "--site", action="store_true", help="serve the built frontend too, like `jobfinder serve`"
+    )
+    parser.add_argument(
+        "--scheduler",
+        action="store_true",
+        help="run the scheduler (harmless here: with every credential blank, cycles fetch nothing)",
+    )
     args = parser.parse_args(argv)
 
     db_path: Path = args.db.resolve()
@@ -315,6 +324,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     _blank_credentials()
     os.environ["DATABASE_URL"] = f"sqlite:///{db_path.as_posix()}"
     os.environ["BACKUP_DIR"] = str(db_path.parent / f"{db_path.stem}-backups")
+    os.environ["LOG_FILE"] = str(db_path.parent / f"{db_path.stem}.log")
+    if args.scheduler:
+        os.environ["ENABLE_SCHEDULER"] = "true"
 
     # Imported only now, so settings are read with the overrides above.
     import uvicorn
@@ -336,7 +348,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if (
         any(secret and secret.get_secret_value() for secret in secrets)
         or settings.imap_host
-        or settings.enable_scheduler
+        or (settings.enable_scheduler and not args.scheduler)
         or settings.enable_llm
     ):
         raise SystemExit("refusing to start: a credential or the scheduler is still enabled")
@@ -349,7 +361,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         if session.exec(select(jobfinder.models.Job)).first() is None:
             seed(session, datetime.now(UTC))
 
-    uvicorn.run("jobfinder.main:app", host=args.host, port=args.port)
+    if args.site:
+        from jobfinder.site import create_site
+
+        uvicorn.run(create_site(settings.frontend_dist), host=args.host, port=args.port)
+    else:
+        uvicorn.run("jobfinder.main:app", host=args.host, port=args.port)
     return 0
 
 

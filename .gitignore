@@ -10,6 +10,8 @@ __pycache__/
 .ruff_cache/
 *.db
 backend/backups/
+backend/logs/
+*.jobfinder-lock
 *-backups/
 
 # Node

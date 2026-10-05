@@ -20,6 +20,7 @@ from jobfinder.models.tables import (
     JobListing,
     LlmCache,
     LlmCall,
+    SchedulerCycle,
     UserPreferences,
 )
 
@@ -40,6 +41,7 @@ __all__ = [
     "LlmCall",
     "RemotePolicy",
     "SalaryPeriod",
+    "SchedulerCycle",
     "Seniority",
     "UserPreferences",
 ]

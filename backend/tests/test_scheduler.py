@@ -16,7 +16,7 @@ from jobfinder.pipeline.runner import (
     in_backoff,
     ingest_sources,
 )
-from jobfinder.scheduler import ALERT_AFTER_FAILURES, first_run_time, notify_after_run
+from jobfinder.scheduler import ALERT_AFTER_FAILURES, notify_after_run
 from jobfinder.scoring.preferences import SavedSearch
 from jobfinder.sources.base import RawJob, SearchQuery
 from tests.conftest import FakeGeocoder
@@ -33,19 +33,7 @@ def _run(session: Session, status: IngestStatus, started: datetime, **fields: An
     return run
 
 
-# --- Timing --------------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("last", "expected"),
-    [
-        pytest.param(None, T0 + timedelta(minutes=1), id="never run: soon"),
-        pytest.param(T0 - 10 * HOUR, T0 + timedelta(minutes=1), id="overdue: soon"),
-        pytest.param(T0 - 2 * HOUR, T0 + 4 * HOUR, id="recent: one interval after it"),
-    ],
-)
-def test_first_run_time(last: datetime | None, expected: datetime) -> None:
-    assert first_run_time(last, INTERVAL, T0) == expected
+# --- Backoff (timing of cycles is tested in test_always_on.py) ------------------------------
 
 
 @pytest.mark.parametrize(

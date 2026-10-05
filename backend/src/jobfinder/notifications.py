@@ -119,6 +119,19 @@ async def notify_new_matches(
     return len(jobs)
 
 
+def source_stale_alert(source: str, last_success: datetime, app_url: str) -> Notification:
+    return Notification(
+        title=f"No new data from {source}",
+        message=(
+            f"{source} last fetched successfully on {last_success:%d %b %H:%M} UTC. "
+            "Check the Status page."
+        ),
+        click=f"{app_url.rstrip('/')}/status",
+        tags=["hourglass"],
+        priority=4,
+    )
+
+
 def source_failing_alert(
     source: str, failures: int, error: str | None, app_url: str
 ) -> Notification:

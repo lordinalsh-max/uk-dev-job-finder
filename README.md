@@ -32,7 +32,9 @@ Open http://localhost:5173, go to **Preferences**, set your locations, salary, t
 
 Docker alternative: `docker compose up --build`, then open http://localhost:5173. The database and backups live in the `backend-data` volume.
 
-> **The API process fetches from real sources.** With `ENABLE_SCHEDULER=true` (the default), the first scheduled fetch runs about a minute after startup if one is overdue. Set it to `false` to fetch only on demand.
+> **The API process fetches from real sources.** With `ENABLE_SCHEDULER=true` (the default) it fetches at 07:30 and 18:00 (`INGEST_TIMES`), and about a minute after startup if a fetch is overdue. Set it to `false` to fetch only on demand.
+
+For day-to-day use, install it to run in the background instead: see [Run it continuously](#run-it-continuously-windows).
 
 ### Try it without any keys
 
@@ -122,6 +124,38 @@ Anyone who knows the topic can read your alerts, so make it long and random, for
 
 `backend/preferences.json` is tracked in git. If you export a file that contains your profile, consider keeping it out of the repo.
 
+## Run it continuously (Windows)
+
+This installs Job Finder as a background task that starts with Windows, restarts itself if it stops, and serves the API and UI from one process on http://localhost:8080. No terminal needs to stay open.
+
+From an **administrator** PowerShell in the repo:
+
+```bash
+powershell -ExecutionPolicy Bypass -File scripts\windows\install-task.ps1
+```
+
+Then set `APP_URL=http://localhost:8080` in `.env` so notification links open it, and run `restart-task.ps1` (below).
+
+**How fetching works:**
+- It fetches at `INGEST_TIMES` (default 07:30 and 18:00, `TIMEZONE` Europe/London).
+- A watchdog checks every 5 minutes. If a time was missed because the PC was asleep or off, it fetches within about 5 minutes of the PC coming back, then carries on as normal. Several missed times become one fetch.
+- Nothing is lost while the PC is off:
+  - Reed and Adzuna fetch everything posted since each source's last successful fetch. Adzuna pages further back when catching up.
+  - Alert emails wait in your Gmail label and are read on the next fetch.
+- If the PC is asleep at 07:30, that fetch happens when it wakes. For an exact 07:30 run, set **Sleep** to *Never* in Windows power settings.
+
+**Checking on it:**
+- The **Status** page shows the schedule, the next and last fetch, and each source's health.
+- A source shows **No recent data** if it hasn't succeeded for two fetch slots, and ntfy sends one alert when that happens. There's also an alert after 3 failures in a row.
+- The log is in `backend\logs\jobfinder.log`.
+- Task state: `Get-ScheduledTaskInfo JobFinder`.
+
+**Updating:** after `git pull` or editing `.env`, run `scripts\windows\restart-task.ps1` (administrator). It installs dependencies, rebuilds the UI and restarts the task. Database migrations run automatically on start.
+
+**Removing:** `scripts\windows\uninstall-task.ps1`. Your data, backups and logs stay.
+
+**Only one process fetches.** Only one process per database runs the scheduler, and one fetch runs at a time across processes, so running `uvicorn --reload` or the CLI alongside the background task is safe: they defer to it. To run without the task: `cd backend`, then `uv run jobfinder serve` (after `pnpm build` in `frontend`).
+
 ## Backups and restore
 
 When the scheduler is on, it copies the database to `BACKUP_DIR` every `BACKUP_INTERVAL_HOURS` (default 24) and keeps the newest `BACKUP_KEEP` (default 14). It uses SQLite's online backup, so copies are consistent while the app runs. The default folder is `backend/backups`.
@@ -131,11 +165,11 @@ uv run jobfinder backup          # take one now
 uv run jobfinder backup --list   # list backups
 ```
 
-To restore, stop the backend, copy a backup over `backend/jobfinder.db` (or your `DATABASE_URL` file), and start it again.
+To restore, stop the backend (`Stop-ScheduledTask JobFinder` if installed), copy a backup over `backend/jobfinder.db` (or your `DATABASE_URL` file), and start it again.
 
 ## Logs
 
-Logs go to stderr. Set `LOG_FORMAT=json` for one JSON object per line, with context such as source, search, counts and duration as separate fields, for example `... | jq 'select(.source == "reed")'`. API keys never appear in logs: request-URL logging from the HTTP clients is switched off, because Adzuna puts its key in the URL.
+Logs go to stderr, and also to `LOG_FILE` if set. `jobfinder serve` (the background task) always writes `backend/logs/jobfinder.log`, rotated at 5 MB with 5 kept. Set `LOG_FORMAT=json` for one JSON object per line, with context such as source, search, counts and duration as separate fields, for example `... | jq 'select(.source == "reed")'`. API keys never appear in logs: request-URL logging from the HTTP clients is switched off, because Adzuna puts its key in the URL.
 
 ## Development
 

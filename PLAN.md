@@ -157,6 +157,9 @@ Add the application status workflow, the Kanban page, and the requirements check
   - Import from and export to `preferences.json`, so the file and the DB stay interchangeable.
 - Structured logging, a view showing each source's health, DB backups, the Playwright smoke test, and a README with setup steps for each API key.
 
+**Phase 10: Always-on running**
+Run continuously on the user's Windows desktop: a startup task serving the API and UI from one process, fetches at fixed local times (07:30 and 18:00) with catch-up after sleep or downtime, one scheduler and one fetch at a time across processes, staleness alerts, and file logging.
+
 ## 11. Config and secrets (`.env`)
 
 `REED_API_KEY`, `ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `COMPANIES_HOUSE_API_KEY`, `ANTHROPIC_API_KEY` (optional), `IMAP_*` or Gmail OAuth creds, `INGEST_INTERVAL_HOURS`, `ENABLE_LLM`, `ENABLE_SCRAPERS=false`. Never commit secrets. Validate config at startup with `pydantic-settings`.

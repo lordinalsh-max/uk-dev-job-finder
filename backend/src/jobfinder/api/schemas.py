@@ -274,7 +274,7 @@ class Stats(BaseModel):
     status_counts: list[NamedCount]
 
 
-SourceState = Literal["ok", "failing", "backing_off", "never_run", "not_configured"]
+SourceState = Literal["ok", "stale", "failing", "backing_off", "never_run", "not_configured"]
 
 
 class SourceHealth(BaseModel):
@@ -313,14 +313,21 @@ class LlmHealth(BaseModel):
 
 
 class SchedulerHealth(BaseModel):
-    enabled: bool
-    interval_hours: float
+    enabled: bool = Field(description="ENABLE_SCHEDULER")
+    running_here: bool = Field(description="This process schedules fetches")
+    running_elsewhere: bool = Field(description="Another process on this database does")
+    times: list[str] = Field(description="Daily fetch times (HH:MM, local); empty: interval")
+    timezone: str
+    interval_hours: float | None = Field(description="Set when there are no fixed times")
     next_run: datetime | None
+    last_cycle_at: datetime | None
+    last_cycle_outcome: str | None
+    last_cycle_error: str | None
 
 
 class BackupHealth(BaseModel):
     directory: str
-    automatic: bool = Field(description="Taken by the scheduler (needs it enabled)")
+    automatic: bool = Field(description="Taken by this process's scheduler")
     interval_hours: float
     keep: int
     count: int

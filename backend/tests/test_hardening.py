@@ -155,15 +155,12 @@ def test_scheduled_backup_never_raises(
     assert "scheduled backup failed" in caplog.text
 
 
-@pytest.mark.anyio
-async def test_scheduler_adds_backup_job_unless_disabled(cli_env: Path) -> None:
-    from jobfinder import scheduler
+def test_backup_due(cli_env: Path) -> None:
+    from jobfinder.scheduler import backup_due
 
-    for hours, expected in [(24.0, True), (0.0, False)]:
-        settings = get_settings().model_copy(update={"backup_interval_hours": hours})
-        started = scheduler.start_scheduler(settings)
-        try:
-            assert (started.get_job(scheduler.BACKUP_JOB_ID) is not None) is expected
-            assert started.get_job(scheduler.JOB_ID) is not None
-        finally:
-            scheduler.stop_scheduler()
+    settings = get_settings()
+    assert backup_due(settings, T0)  # no backups yet
+    backup_database(settings.database_url, cli_env, keep=3, now=T0)
+    assert not backup_due(settings, T0 + timedelta(hours=23))
+    assert backup_due(settings, T0 + timedelta(hours=24))
+    assert not backup_due(settings.model_copy(update={"backup_interval_hours": 0}), T0)

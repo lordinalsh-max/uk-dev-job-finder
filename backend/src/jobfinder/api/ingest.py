@@ -9,8 +9,15 @@ from jobfinder.api.deps import SessionDep
 from jobfinder.api.schemas import IngestRequest, IngestRunOut, IngestRuns, IngestStarted
 from jobfinder.core.config import get_settings
 from jobfinder.core.db import get_engine
+from jobfinder.core.locks import FileLock
 from jobfinder.models import IngestRun
-from jobfinder.pipeline.runner import http_client, ingest_lock, ingest_sources
+from jobfinder.pipeline.runner import (
+    acquire_ingest,
+    http_client,
+    ingest_running,
+    ingest_sources,
+    release_ingest,
+)
 from jobfinder.scheduler import next_run_time
 from jobfinder.scoring.preferences import SavedSearch, load_preferences
 from jobfinder.sources.registry import SOURCE_NAMES
@@ -22,8 +29,8 @@ router = APIRouter(tags=["ingest"])
 _tasks: set[asyncio.Task[None]] = set()
 
 
-async def _run_in_background(request: IngestRequest, names: list[str]) -> None:
-    """Runs after the response. The caller has already acquired ingest_lock."""
+async def _run_in_background(request: IngestRequest, names: list[str], file_lock: FileLock) -> None:
+    """Runs after the response. The caller has already acquired the ingest locks."""
     try:
         async with http_client() as client:
             with Session(get_engine()) as session:
@@ -51,7 +58,7 @@ async def _run_in_background(request: IngestRequest, names: list[str]) -> None:
     except Exception:
         logger.exception("background ingest failed")
     finally:
-        ingest_lock.release()
+        release_ingest(file_lock)
 
 
 @router.post("/ingest/run", operation_id="runIngest", status_code=202)
@@ -62,10 +69,10 @@ async def run_ingest(request: IngestRequest) -> IngestStarted:
     unknown = sorted(set(names) - set(SOURCE_NAMES))
     if unknown:
         raise HTTPException(status_code=422, detail=f"unknown sources: {', '.join(unknown)}")
-    if ingest_lock.locked():
+    file_lock = await acquire_ingest(get_settings())
+    if file_lock is None:
         raise HTTPException(status_code=409, detail="an ingest is already running")
-    await ingest_lock.acquire()  # uncontended, so it completes without yielding
-    task = asyncio.create_task(_run_in_background(request, names))
+    task = asyncio.create_task(_run_in_background(request, names, file_lock))
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)
     return IngestStarted(sources=names)
@@ -78,8 +85,9 @@ def list_ingest_runs(
     runs = session.exec(
         select(IngestRun).order_by(col(IngestRun.started_at).desc()).limit(limit)
     ).all()
+    settings = get_settings()
     return IngestRuns(
-        running=ingest_lock.locked(),
-        next_scheduled_run=next_run_time(),
+        running=ingest_running(settings),
+        next_scheduled_run=next_run_time(session, settings),
         runs=[IngestRunOut.model_validate(run, from_attributes=True) for run in runs],
     )

@@ -415,7 +415,7 @@ export interface components {
             directory: string;
             /**
              * Automatic
-             * @description Taken by the scheduler (needs it enabled)
+             * @description Taken by this process's scheduler
              */
             automatic: boolean;
             /** Interval Hours */
@@ -1021,12 +1021,41 @@ export interface components {
         };
         /** SchedulerHealth */
         SchedulerHealth: {
-            /** Enabled */
+            /**
+             * Enabled
+             * @description ENABLE_SCHEDULER
+             */
             enabled: boolean;
-            /** Interval Hours */
-            interval_hours: number;
+            /**
+             * Running Here
+             * @description This process schedules fetches
+             */
+            running_here: boolean;
+            /**
+             * Running Elsewhere
+             * @description Another process on this database does
+             */
+            running_elsewhere: boolean;
+            /**
+             * Times
+             * @description Daily fetch times (HH:MM, local); empty: interval
+             */
+            times: string[];
+            /** Timezone */
+            timezone: string;
+            /**
+             * Interval Hours
+             * @description Set when there are no fixed times
+             */
+            interval_hours: number | null;
             /** Next Run */
             next_run: string | null;
+            /** Last Cycle At */
+            last_cycle_at: string | null;
+            /** Last Cycle Outcome */
+            last_cycle_outcome: string | null;
+            /** Last Cycle Error */
+            last_cycle_error: string | null;
         };
         /** ScoreBreakdown */
         ScoreBreakdown: {
@@ -1093,7 +1122,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "ok" | "failing" | "backing_off" | "never_run" | "not_configured";
+            state: "ok" | "stale" | "failing" | "backing_off" | "never_run" | "not_configured";
             /**
              * Problem
              * @description Why it can't run, e.g. a missing setting

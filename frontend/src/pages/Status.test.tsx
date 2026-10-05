@@ -38,7 +38,8 @@ const STATUS: SystemStatus = {
       consecutive_failures: 3,
       backoff_until: new Date(Date.now() + 5 * HOUR).toISOString(),
     }),
-    source({ name: "email", state: "not_configured", problem: "IMAP_HOST is not set", last_run_at: null, last_success_at: null }),
+    source({ name: "email", state: "stale", last_success_at: ago(50) }),
+    source({ name: "future-source", state: "not_configured", problem: "FUTURE_KEY is not set", last_run_at: null, last_success_at: null }),
   ],
   companies_house: {
     configured: true,
@@ -58,7 +59,18 @@ const STATUS: SystemStatus = {
     failed_calls_this_month: 1,
   },
   notifications: false,
-  scheduler: { enabled: true, interval_hours: 6, next_run: new Date(Date.now() + HOUR).toISOString() },
+  scheduler: {
+    enabled: true,
+    running_here: true,
+    running_elsewhere: false,
+    times: ["07:30", "18:00"],
+    timezone: "Europe/London",
+    interval_hours: null,
+    next_run: new Date(Date.now() + HOUR).toISOString(),
+    last_cycle_at: ago(3),
+    last_cycle_outcome: "ok",
+    last_cycle_error: null,
+  },
   backups: {
     directory: "C:/jobfinder/backups",
     automatic: true,
@@ -85,7 +97,9 @@ describe("Status", () => {
     expect(within(adzuna).getByText("Retries after")).toBeInTheDocument();
 
     const email = screen.getByRole("article", { name: "Alert emails" });
-    expect(within(email).getByText("IMAP_HOST is not set")).toBeInTheDocument();
+    expect(within(email).getByText("No recent data")).toBeInTheDocument();
+
+    expect(screen.getByRole("article", { name: "future-source" })).toHaveTextContent("FUTURE_KEY is not set");
   });
 
   it("flags a malformed Companies House key and shows LLM spend and backups", async () => {
@@ -97,5 +111,22 @@ describe("Status", () => {
     expect(screen.getByRole("meter", { name: "LLM budget used" })).toHaveAttribute("aria-valuenow", "25");
     expect(screen.getByText("Every 24h, keeping 14")).toBeInTheDocument();
     expect(screen.getByText("2.4 MB")).toBeInTheDocument();
+  });
+
+  it("shows the fetch schedule, and when another process owns it", async () => {
+    mockApi({ "GET /system/status": () => STATUS });
+    const { unmount } = renderRoute(<Status />);
+    expect(await screen.findByText("Fetching daily at 07:30 and 18:00")).toBeInTheDocument();
+    expect(screen.getByText("Europe/London")).toBeInTheDocument();
+    unmount();
+
+    mockApi({
+      "GET /system/status": () => ({
+        ...STATUS,
+        scheduler: { ...STATUS.scheduler, running_here: false, running_elsewhere: true, next_run: null },
+      }),
+    });
+    renderRoute(<Status />);
+    expect(await screen.findByText("Scheduled by another process")).toBeInTheDocument();
   });
 });

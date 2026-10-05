@@ -4,18 +4,23 @@ All API keys are optional at this stage: each source/enrichment step checks
 for its own key and is skipped when it is missing.
 """
 
+from datetime import timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from jobfinder.core.schedule import Schedule, parse_times
 
 # backend/src/jobfinder/core/config.py: parents[3] is backend/, parents[4] the repo root.
 _BACKEND_DIR = Path(__file__).resolve().parents[3]
 _REPO_ENV = _BACKEND_DIR.parent / ".env"
 # Anchored to backend/, so the CLI and the server use the same file whatever the cwd.
 _DEFAULT_DB = f"sqlite:///{(_BACKEND_DIR / 'jobfinder.db').as_posix()}"
+DEFAULT_LOG_FILE = _BACKEND_DIR / "logs" / "jobfinder.log"
 
 
 class Settings(BaseSettings):
@@ -29,6 +34,9 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     # "json" writes one JSON object per line, with context fields kept separate.
     log_format: Literal["text", "json"] = "text"
+    # Also log to this file (rotated at 5 MB, 5 kept). `jobfinder serve` defaults it to
+    # backend/logs/jobfinder.log, since nobody watches a background process's console.
+    log_file: Path | None = None
 
     # SQLite backups (online, safe while the app runs). The scheduler takes one every
     # BACKUP_INTERVAL_HOURS (0 turns that off) and keeps the newest BACKUP_KEEP.
@@ -49,6 +57,10 @@ class Settings(BaseSettings):
     imap_password: SecretStr | None = None
     imap_folder: str = "JobAlerts"
 
+    # Scheduled fetches at these local times (comma-separated HH:MM). Empty: every
+    # INGEST_INTERVAL_HOURS instead. Missed slots (PC asleep or off) run on return.
+    ingest_times: str = "07:30,18:00"
+    timezone: str = "Europe/London"
     ingest_interval_hours: float = Field(default=6, gt=0)
     enable_scheduler: bool = True
     enable_scrapers: bool = False
@@ -64,8 +76,33 @@ class Settings(BaseSettings):
     ntfy_topic: SecretStr | None = None
     ntfy_server: str = "https://ntfy.sh"
     notify_min_score: float = Field(default=70, ge=0, le=100)
-    # Where notification links point. The Vite dev server by default.
+    # Where notification links point. The Vite dev server by default; `jobfinder serve`
+    # users want http://localhost:8080.
     app_url: str = "http://localhost:5173"
+    # The built frontend that `jobfinder serve` serves (`pnpm build` writes it).
+    frontend_dist: Path = _BACKEND_DIR.parent / "frontend" / "dist"
+
+    @field_validator("ingest_times")
+    @classmethod
+    def _check_times(cls, value: str) -> str:
+        parse_times(value)
+        return value
+
+    @field_validator("timezone")
+    @classmethod
+    def _check_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValueError(f"unknown timezone {value!r}, e.g. Europe/London") from None
+        return value
+
+    def schedule(self) -> Schedule:
+        return Schedule(
+            times=parse_times(self.ingest_times),
+            tz=ZoneInfo(self.timezone),
+            interval=timedelta(hours=self.ingest_interval_hours),
+        )
 
 
 @lru_cache

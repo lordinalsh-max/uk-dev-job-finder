@@ -1,5 +1,5 @@
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -7,7 +7,7 @@ import respx
 from tenacity import wait_none
 
 from jobfinder.models import ContractType
-from jobfinder.sources.adzuna import BASE_URL, AdzunaSource
+from jobfinder.sources.adzuna import BASE_URL, CATCH_UP_PAGES, AdzunaSource
 from jobfinder.sources.base import SearchQuery, SourceError
 from tests.conftest import load_fixture
 
@@ -91,7 +91,7 @@ async def test_sends_credentials_and_query_params(client: httpx.AsyncClient) -> 
 async def test_respects_max_pages(client: httpx.AsyncClient) -> None:
     page1, page2 = _mock_pages(respx.mock)
 
-    await _source(client, max_pages=1).fetch(QUERY, SINCE)
+    await _source(client, max_pages=1).fetch(QUERY, datetime.now(UTC) - timedelta(days=1))
 
     assert (page1.call_count, page2.call_count) == (1, 0)
 
@@ -122,3 +122,30 @@ async def test_retries_then_succeeds(client: httpx.AsyncClient) -> None:
 
     assert route.call_count == 2
     assert len(jobs) == 2
+
+
+def _fresh_page(request: httpx.Request) -> httpx.Response:
+    """Every page full of jobs posted an hour ago, out of many: paging only stops at the cap."""
+    page = load_fixture("adzuna/search_page1.json")
+    number = request.url.path.rsplit("/", 1)[-1]
+    created = (datetime.now(UTC) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    for index, result in enumerate(page["results"]):
+        result["id"] = f"{number}-{index}"
+        result["created"] = created
+    page["count"] = 10_000
+    return httpx.Response(200, json=page)
+
+
+# A normal twice-daily window is ~1.5 days (12h since the last success plus 1 day overlap).
+@pytest.mark.parametrize(
+    ("days", "pages"), [(1, 3), (1.5, 3), (2.5, CATCH_UP_PAGES), (5, CATCH_UP_PAGES)]
+)
+@respx.mock
+async def test_catch_up_windows_get_more_pages(
+    client: httpx.AsyncClient, days: float, pages: int
+) -> None:
+    route = respx.get(url__startswith=BASE_URL).mock(side_effect=_fresh_page)
+
+    await _source(client, max_pages=3).fetch(QUERY, datetime.now(UTC) - timedelta(days=days))
+
+    assert route.call_count == pages

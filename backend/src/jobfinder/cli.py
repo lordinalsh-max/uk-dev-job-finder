@@ -7,6 +7,7 @@ jobfinder preferences show|load FILE           view or replace preferences (JSON
 jobfinder rescore                              re-run keyword extraction and scoring
 jobfinder top [--limit N] [--all]              best matches, with why
 jobfinder backup [--list]                      back up the SQLite database now
+jobfinder serve [--port 8080]                  always-on: API + built UI + scheduler
 """
 
 import argparse
@@ -17,12 +18,13 @@ from collections.abc import Sequence
 from datetime import timedelta
 from pathlib import Path
 
+import httpx
 from pydantic import ValidationError
 from sqlalchemy import Engine, inspect
 from sqlmodel import Session, col, select
 
 from jobfinder.core.backup import backup_database, list_backups
-from jobfinder.core.config import Settings, get_settings
+from jobfinder.core.config import DEFAULT_LOG_FILE, Settings, get_settings
 from jobfinder.core.db import get_engine
 from jobfinder.core.logging import configure_logging
 from jobfinder.enrichment.keywords import unknown_tech
@@ -31,7 +33,12 @@ from jobfinder.models import IngestStatus, Job, UserPreferences
 from jobfinder.notifications import Notification, build_notifier, notify_new_matches
 from jobfinder.pipeline.ingest import utcnow
 from jobfinder.pipeline.location import CachedGeocoder, PostcodesIoGeocoder
-from jobfinder.pipeline.runner import IngestSummary, http_client, ingest_lock, ingest_sources
+from jobfinder.pipeline.runner import (
+    IngestSummary,
+    exclusive_ingest,
+    http_client,
+    ingest_sources,
+)
 from jobfinder.scheduler import scheduled_ingest
 from jobfinder.scoring.apply import RescoreResult, rescore_jobs, update_preferences
 from jobfinder.scoring.preferences import Preferences, SavedSearch, load_preferences
@@ -92,6 +99,14 @@ def _build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="also save the raw .eml files to this folder (they contain personal data)",
     )
+
+    serve = commands.add_parser(
+        "serve",
+        help="always-on mode: migrate, then serve the API (/api) and the built frontend, "
+        "with the scheduler",
+    )
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8080)
 
     backup = commands.add_parser(
         "backup", help="copy the database to BACKUP_DIR (keeps the newest BACKUP_KEEP)"
@@ -200,30 +215,40 @@ def _report(summary: IngestSummary) -> int:
 async def _ingest(args: argparse.Namespace, engine: Engine) -> int:
     names = list(SOURCE_NAMES) if args.source == "all" else [args.source]
 
-    async with http_client() as client, ingest_lock:
-        with Session(engine) as session:
-            searches = (
-                [
-                    SavedSearch(
-                        name="cli",
-                        keywords=args.keywords,
-                        location=args.location,
-                        distance_miles=args.distance,
-                        min_salary=args.min_salary,
-                    )
-                ]
-                if args.keywords
-                else load_preferences(session).searches
-            )
-            summary = await ingest_sources(
-                session,
-                client,
-                get_settings(),
-                names,
-                searches,
-                trigger="cli",
-                since_days=args.since_days,
-            )
+    async with exclusive_ingest(get_settings()) as acquired:
+        if not acquired:
+            print("Another fetch is running (in this or another process).", file=sys.stderr)
+            return 2
+        async with http_client() as client:
+            return await _ingest_locked(args, engine, client, names)
+
+
+async def _ingest_locked(
+    args: argparse.Namespace, engine: Engine, client: httpx.AsyncClient, names: list[str]
+) -> int:
+    with Session(engine) as session:
+        searches = (
+            [
+                SavedSearch(
+                    name="cli",
+                    keywords=args.keywords,
+                    location=args.location,
+                    distance_miles=args.distance,
+                    min_salary=args.min_salary,
+                )
+            ]
+            if args.keywords
+            else load_preferences(session).searches
+        )
+        summary = await ingest_sources(
+            session,
+            client,
+            get_settings(),
+            names,
+            searches,
+            trigger="cli",
+            since_days=args.since_days,
+        )
     return _report(summary)
 
 
@@ -336,10 +361,32 @@ def _backup(settings: Settings, list_only: bool) -> int:
     return 0
 
 
+def _serve(settings: Settings, host: str, port: int) -> int:
+    import uvicorn
+
+    from jobfinder.site import create_site, upgrade_database
+
+    # Nobody watches a background process's console, so always keep a log file.
+    log_file = settings.log_file or DEFAULT_LOG_FILE
+    configure_logging(settings.log_level, settings.log_format, log_file)
+    try:
+        site = create_site(settings.frontend_dist)
+    except FileNotFoundError as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    upgrade_database()
+    print(f"Job Finder on http://{host}:{port} (log: {log_file})")
+    # log_config=None: uvicorn's loggers propagate to ours (stderr and the file).
+    uvicorn.run(site, host=host, port=port, log_config=None, access_log=False)
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     settings = get_settings()
-    configure_logging(settings.log_level, settings.log_format)
+    configure_logging(settings.log_level, settings.log_format, settings.log_file)
+    if args.command == "serve":
+        return _serve(settings, args.host, args.port)
     engine = get_engine()
     if not _database_ready(engine):
         return 2
@@ -356,7 +403,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return asyncio.run(_notify(args.test, engine))
     if args.command == "scheduled-run":
         summary = asyncio.run(scheduled_ingest())
-        return 2 if summary is None else _report(summary)
+        if summary is None:
+            print("Another fetch is running, or the cycle failed (see the log).", file=sys.stderr)
+            return 2
+        return _report(summary)
     if args.command == "preferences" and args.action == "load":
         prefs = _read_preferences(args.file)
         return 2 if prefs is None else asyncio.run(_load_preferences(prefs, args.file, engine))

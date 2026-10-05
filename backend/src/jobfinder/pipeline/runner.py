@@ -2,7 +2,8 @@
 
 import asyncio
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -11,6 +12,7 @@ from sqlmodel import Session, col, select
 
 from jobfinder import __version__
 from jobfinder.core.config import Settings
+from jobfinder.core.locks import FileLock, lock_path
 from jobfinder.enrichment.run import EnrichSummary, enrich_all
 from jobfinder.models import IngestRun, IngestStatus
 from jobfinder.pipeline.ingest import default_since, run_ingest, utcnow
@@ -27,8 +29,48 @@ MAX_BACKOFF = timedelta(hours=24)
 # Window key for sources whose content isn't driven by our searches (alert emails).
 ALERTS_SEARCH = SavedSearch(name="alerts", keywords="alerts")
 
-# One ingest at a time per process: runs share the SQLite DB and the sources' rate limits.
+# One ingest at a time: runs share the SQLite DB and the sources' rate limits. The asyncio
+# lock covers this process; the file lock covers other processes on the same database
+# (the always-on server, a dev server, the CLI).
 ingest_lock = asyncio.Lock()
+
+
+def _ingest_file_lock(settings: Settings) -> FileLock:
+    return FileLock(lock_path(settings.database_url, "ingest"))
+
+
+async def acquire_ingest(settings: Settings) -> FileLock | None:
+    """Take both ingest locks, or neither. Returns the file lock to pass to release_ingest,
+    or None if an ingest is already running here or in another process."""
+    if ingest_lock.locked():
+        return None
+    file_lock = _ingest_file_lock(settings)
+    if not file_lock.acquire():
+        return None
+    await ingest_lock.acquire()  # uncontended, so it completes without yielding
+    return file_lock
+
+
+def release_ingest(file_lock: FileLock) -> None:
+    ingest_lock.release()
+    file_lock.release()
+
+
+@asynccontextmanager
+async def exclusive_ingest(settings: Settings) -> AsyncIterator[bool]:
+    """Yields True while holding both ingest locks, or False (holding nothing) if busy."""
+    file_lock = await acquire_ingest(settings)
+    if file_lock is None:
+        yield False
+        return
+    try:
+        yield True
+    finally:
+        release_ingest(file_lock)
+
+
+def ingest_running(settings: Settings) -> bool:
+    return ingest_lock.locked() or _ingest_file_lock(settings).is_locked_elsewhere()
 
 
 @dataclass(frozen=True)
@@ -42,6 +84,7 @@ class SourceOutcome:
     merged: int = 0
     updated: int = 0
     error: str | None = None
+    configured: bool = True  # False when skipped for missing credentials
 
 
 @dataclass(frozen=True)
@@ -115,14 +158,14 @@ async def ingest_sources(
         if loc.latitude is not None and loc.longitude is not None
     ]
     geocoder = CachedGeocoder(session, PostcodesIoGeocoder(client, near=near))
-    interval = timedelta(hours=settings.ingest_interval_hours)
+    interval = settings.schedule().cycle
     outcomes: list[SourceOutcome] = []
 
     for name in names:
         try:
             source = build_source(name, settings, client)
         except SourceNotConfiguredError as exc:
-            outcomes.append(SourceOutcome(name, None, None, None, error=str(exc)))
+            outcomes.append(SourceOutcome(name, None, None, None, error=str(exc), configured=False))
             continue
         if respect_backoff:
             until = backoff_until(failure_streak(session, name), interval)

@@ -218,3 +218,16 @@ class IngestRun(SQLModel, table=True):
     updated: int = 0
     errors: int = 0
     error_message: str | None = None
+
+
+class SchedulerCycle(SQLModel, table=True):
+    """One scheduled fetch cycle (all sources, all saved searches). The scheduler's watchdog
+    compares the latest `started_at` with the schedule to decide whether a cycle is due, so
+    a cycle is recorded even when every source was skipped. Manual fetches aren't cycles."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    started_at: datetime = Field(sa_type=UTCDateTime, index=True)
+    finished_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
+    outcome: str = "running"  # running | ok | error
+    sources_run: int = 0
+    error_message: str | None = None

@@ -25,7 +25,13 @@ from jobfinder.enrichment.run import llm_configured
 from jobfinder.models import Company, IngestRun, IngestStatus, LlmCall
 from jobfinder.pipeline.ingest import utcnow
 from jobfinder.pipeline.runner import backoff_until, failure_streak, in_backoff
-from jobfinder.scheduler import next_run_time
+from jobfinder.scheduler import (
+    last_cycle,
+    next_run_time,
+    scheduler_running,
+    scheduler_running_elsewhere,
+    stale_since,
+)
 from jobfinder.sources.registry import configuration_problems
 
 router = APIRouter(tags=["system"])
@@ -38,6 +44,7 @@ CH_KEY_LENGTH = 36
 def source_health(
     session: Session, name: str, problem: str | None, interval: timedelta, now: datetime
 ) -> SourceHealth:
+    """`interval` is the schedule's cycle: it sets backoff and when a source goes stale."""
     latest = session.exec(
         select(IngestRun)
         .where(col(IngestRun.source) == name)
@@ -64,6 +71,8 @@ def source_health(
         state = "never_run"
     elif streak.count:
         state = "backing_off" if backing_off else "failing"
+    elif (stale_at := stale_since(last_success, interval)) is not None and stale_at <= now:
+        state = "stale"
     else:
         state = "ok"
     return SourceHealth(
@@ -132,7 +141,7 @@ def backup_health(settings: Settings) -> BackupHealth:
     latest = backups[0] if backups else None
     return BackupHealth(
         directory=str(settings.backup_dir),
-        automatic=settings.enable_scheduler and settings.backup_interval_hours > 0,
+        automatic=scheduler_running() and settings.backup_interval_hours > 0,
         interval_hours=settings.backup_interval_hours,
         keep=settings.backup_keep,
         count=len(backups),
@@ -141,11 +150,29 @@ def backup_health(settings: Settings) -> BackupHealth:
     )
 
 
+def scheduler_health(session: Session, settings: Settings) -> SchedulerHealth:
+    schedule = settings.schedule()
+    cycle = last_cycle(session)
+    return SchedulerHealth(
+        enabled=settings.enable_scheduler,
+        running_here=scheduler_running(),
+        running_elsewhere=scheduler_running_elsewhere(settings),
+        times=[at.strftime("%H:%M") for at in schedule.times],
+        timezone=settings.timezone,
+        interval_hours=None if schedule.times else settings.ingest_interval_hours,
+        next_run=next_run_time(session, settings),
+        last_cycle_at=cycle.started_at if cycle else None,
+        last_cycle_outcome=cycle.outcome if cycle else None,
+        last_cycle_error=cycle.error_message if cycle else None,
+    )
+
+
 @router.get("/system/status", operation_id="getSystemStatus")
 async def get_system_status(session: SessionDep) -> SystemStatus:
     settings = get_settings()
     now = utcnow()
-    interval = timedelta(hours=settings.ingest_interval_hours)
+    schedule = settings.schedule()
+    interval = schedule.cycle
     problems = await configuration_problems(settings)
     topic = settings.ntfy_topic
     return SystemStatus(
@@ -156,10 +183,6 @@ async def get_system_status(session: SessionDep) -> SystemStatus:
         companies_house=companies_house_health(session, settings),
         llm=llm_health(session, settings, now),
         notifications=bool(topic and topic.get_secret_value()),
-        scheduler=SchedulerHealth(
-            enabled=settings.enable_scheduler,
-            interval_hours=settings.ingest_interval_hours,
-            next_run=next_run_time(),
-        ),
+        scheduler=scheduler_health(session, settings),
         backups=backup_health(settings),
     )

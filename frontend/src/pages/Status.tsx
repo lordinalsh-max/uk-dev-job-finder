@@ -10,6 +10,7 @@ const SOURCE_LABELS: Record<string, string> = { reed: "Reed", adzuna: "Adzuna", 
 const STATE: Record<SourceHealth["state"], { label: string; className: string }> = {
   ok: { label: "Healthy", className: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200" },
   failing: { label: "Failing", className: "bg-red-100 text-red-900 dark:bg-red-900/40 dark:text-red-200" },
+  stale: { label: "No recent data", className: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200" },
   backing_off: { label: "Backing off", className: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200" },
   never_run: { label: "Not run yet", className: "bg-slate-100 dark:bg-slate-800" },
   not_configured: { label: "Not configured", className: "bg-slate-100 dark:bg-slate-800" },
@@ -85,6 +86,16 @@ function SourceCard({ source }: { source: SourceHealth }) {
   );
 }
 
+function schedulerSummary(scheduler: SystemStatus["scheduler"]): { ok: boolean; text: string } {
+  if (!scheduler.enabled) return { ok: false, text: "Scheduler off (ENABLE_SCHEDULER)" };
+  if (scheduler.running_elsewhere) return { ok: true, text: "Scheduled by another process" };
+  if (!scheduler.running_here) return { ok: false, text: "Not scheduling in this process" };
+  const when = scheduler.times.length
+    ? `Fetching daily at ${scheduler.times.join(" and ")}`
+    : `Fetching every ${String(scheduler.interval_hours)}h`;
+  return { ok: true, text: when };
+}
+
 function Integrations({ status }: { status: SystemStatus }) {
   const { companies_house: ch, llm, scheduler, backups } = status;
   const spentShare = llm.monthly_budget_usd > 0 ? Math.min(1, llm.spent_this_month_usd / llm.monthly_budget_usd) : 0;
@@ -141,12 +152,29 @@ function Integrations({ status }: { status: SystemStatus }) {
       <Panel title="Scheduler and notifications">
         <div className="space-y-2">
           <div className="flex flex-wrap gap-2">
-            <Badge ok={scheduler.enabled}>
-              {scheduler.enabled ? `Fetching every ${String(scheduler.interval_hours)}h` : "Scheduler off"}
-            </Badge>
+            <Badge ok={schedulerSummary(scheduler).ok}>{schedulerSummary(scheduler).text}</Badge>
             <Badge ok={status.notifications}>{status.notifications ? "ntfy notifications on" : "Notifications off"}</Badge>
           </div>
-          <Facts rows={[["Next fetch", scheduler.next_run ? when(scheduler.next_run) : "only on demand"]]} />
+          <Facts
+            rows={[
+              ["Next fetch", scheduler.next_run ? when(scheduler.next_run) : "only on demand"],
+              [
+                "Last scheduled fetch",
+                scheduler.last_cycle_at
+                  ? `${ago(scheduler.last_cycle_at)}${scheduler.last_cycle_outcome === "error" ? ", failed" : ""}`
+                  : "never",
+              ],
+              ...(scheduler.times.length ? ([["Time zone", scheduler.timezone]] as [string, ReactNode][]) : []),
+            ]}
+          />
+          {scheduler.last_cycle_error && (
+            <p className="rounded bg-red-50 px-2 py-1 font-mono text-xs break-words text-red-900 dark:bg-red-950 dark:text-red-200">
+              {scheduler.last_cycle_error}
+            </p>
+          )}
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Fetches only run while this PC is on. A missed time runs within a few minutes of it waking.
+          </p>
         </div>
       </Panel>
       <Panel title="Backups">

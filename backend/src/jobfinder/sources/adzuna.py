@@ -33,6 +33,8 @@ logger = logging.getLogger(__name__)
 BASE_URL = "https://api.adzuna.com/v1/api/jobs/gb/search"
 MAX_PAGE_SIZE = 50
 KM_PER_MILE = 1.609344
+# Page cap when the fetch window is longer than 2 days (after the PC was off).
+CATCH_UP_PAGES = 10
 
 _CONTRACT_TYPES = {"permanent": ContractType.permanent, "contract": ContractType.contract}
 
@@ -101,12 +103,16 @@ class AdzunaSource:
         self, query: SearchQuery, since: datetime, known_ids: frozenset[str] = frozenset()
     ) -> list[RawJob]:
         # No per-job requests to save, so known_ids is unused: search results are complete.
+        days = max(1, math.ceil((datetime.now(UTC) - since).total_seconds() / 86400))
+        # Catching up after downtime: allow more pages so a multi-day gap isn't cut short.
+        # 3 searches x 10 pages stays well inside 250 requests a day.
+        max_pages = self._max_pages if days <= 2 else max(self._max_pages, CATCH_UP_PAGES)
         params: dict[str, str | int] = {
             **self._credentials,
             "what": query.keywords,
             "results_per_page": self._page_size,
             "sort_by": "date",
-            "max_days_old": max(1, math.ceil((datetime.now(UTC) - since).total_seconds() / 86400)),
+            "max_days_old": days,
             "content-type": "application/json",
         }
         if query.location:
@@ -117,7 +123,7 @@ class AdzunaSource:
             params["salary_min"] = query.min_salary
 
         found: dict[str, AdzunaResult] = {}
-        for page_number in range(1, self._max_pages + 1):
+        for page_number in range(1, max_pages + 1):
             page = AdzunaPage.model_validate(await self._get_page(page_number, params))
             for result in page.results:
                 if result.created >= since:

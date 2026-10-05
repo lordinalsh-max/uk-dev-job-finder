@@ -34,7 +34,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     settings = get_settings()
-    configure_logging(settings.log_level, settings.log_format)
+    configure_logging(settings.log_level, settings.log_format, settings.log_file)
 
     app = FastAPI(title="Job Finder", version=__version__, lifespan=lifespan)
     for module in (health, jobs, applications, preferences, ingest, stats, features, system):
