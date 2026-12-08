@@ -435,7 +435,9 @@ MARLBOROUGH = (51.4205, -1.7275)  # ~10 miles from Swindon
             id="London onsite",
         ),
         pytest.param(
-            job(remote_policy=RemotePolicy.onsite, latitude=MARLBOROUGH[0], longitude=MARLBOROUGH[1]),
+            job(
+                remote_policy=RemotePolicy.onsite, latitude=MARLBOROUGH[0], longitude=MARLBOROUGH[1]
+            ),
             [],
             id="Marlborough onsite",
         ),

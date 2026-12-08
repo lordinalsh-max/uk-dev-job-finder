@@ -21,7 +21,7 @@ Backend (run from `backend/`):
 | Types | `uv run mypy` (strict) |
 | Migrate DB | `uv run alembic upgrade head` |
 | New migration | `uv run alembic revision --autogenerate -m "..."` (then review it; `test_migrations` fails if models and migrations drift) |
-| Preferences | `uv run jobfinder preferences show` / `uv run jobfinder preferences load preferences.json` (start from `preferences.example.json`; locations are geocoded, then all jobs rescored) |
+| Preferences | `uv run jobfinder preferences show` / `uv run jobfinder preferences load preferences.json` (start from `preferences.example.json`; your own `preferences.json` is gitignored and was purged from history; locations are geocoded, then all jobs rescored) |
 | Rescore | `uv run jobfinder rescore` (re-runs keyword extraction and scoring on every job) |
 | Check alert emails | `uv run jobfinder email-check [--days 7] [--save DIR]` (parses recent alerts and prints what it found; stores nothing; `--save` writes raw .eml files, which contain personal data) |
 | Enrich | `uv run jobfinder enrich` (Companies House lookups plus LLM extraction and summaries, whichever are configured; also runs after every ingest) |

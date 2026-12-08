@@ -123,7 +123,7 @@ Anyone who knows the topic can read your alerts, so make it long and random, for
   - Companies House and LLM usage.
   - Scheduler and backups.
 
-`backend/preferences.json` is tracked in git. If you export a file that contains your profile, consider keeping it out of the repo.
+Your own `backend/preferences.json` is gitignored, because it holds personal details such as your locations and profile. `backend/preferences.example.json` is the committed starting point.
 
 ## Run it continuously (Windows)
 
